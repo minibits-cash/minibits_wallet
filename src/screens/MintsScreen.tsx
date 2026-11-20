@@ -155,7 +155,12 @@ export const MintsScreen = observer(function MintsScreen({ route }: Props) {
     const updateMintUrlStart = async function () {
       if (!selectedMint) {return}
       toggleMintMenuModal()
-      toggleAddMintModal() // open
+      // iOS can't present a native modal while another is still dismissing
+      if(Platform.OS === 'ios') {
+        setTimeout(() => setIsAddMintVisible(true), 500)
+      } else {
+        setIsAddMintVisible(true)
+      }
     }
 
 
