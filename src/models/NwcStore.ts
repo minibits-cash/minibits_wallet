@@ -397,6 +397,7 @@ export const NwcConnectionModel = types.model('NwcConnection', {
                     result_type: nwcRequest.method,
                     result: {
                       preimage: preimage || 'not-provided',
+                      fees_paid: completedFee * 1000, // msats per NIP-47
                     }
                 } as NwcResponse
 
