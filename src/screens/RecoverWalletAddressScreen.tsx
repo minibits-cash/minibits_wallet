@@ -42,19 +42,19 @@ export const RecoverWalletAddressScreen = observer(function RecoverWalletAddress
   const [error, setError] = useState<AppError | undefined>()    
   const [statusMessage, setStatusMessage] = useState<string>()
 
-  const onConfirmMnemonic = async function () {
+  const onConfirmMnemonic = async function (cleanedMnemonic: string) {
     try {
-      if (!mnemonic) {
+      if (!cleanedMnemonic) {
         throw new AppError(Err.VALIDATION_ERROR, translate('backupMissingMnemonicError'))
       }
 
       LayoutAnimation.easeInEaseOut()
 
-      if (!validateMnemonic(mnemonic, wordlist)) {
+      if (!validateMnemonic(cleanedMnemonic, wordlist)) {
         throw new AppError(Err.VALIDATION_ERROR, translate("recoveryInvalidMnemonicError"))
       }
       
-      const binarySeed = mnemonicToSeedSync(mnemonic)
+      const binarySeed = mnemonicToSeedSync(cleanedMnemonic)
       const seedHash = QuickCrypto.createHash('sha256')
       .update(binarySeed)
       .digest('hex')

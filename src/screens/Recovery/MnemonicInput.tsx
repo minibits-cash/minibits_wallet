@@ -12,7 +12,7 @@ interface MnemonicInputProps {
   mnemonic: string  
   isValidMnemonic: boolean 
   setMnemonic: (memo: string) => void 
-  onConfirm: () => void
+  onConfirm: (mnemonic: string) => void
   onError: (e: AppError) => void    
 }
 
@@ -45,6 +45,12 @@ export const MnemonicInput = forwardRef<TextInputInstance, MnemonicInputProps>((
         } catch (e: any) {
             onError(e)
         }
+    }
+
+    const onConfirmClean = () => {
+        const cleaned = cleanMnemonic(mnemonic)
+        setMnemonic(cleaned)
+        onConfirm(cleaned)
     }
 
     const onMnemonicChange = (text: string) => {
@@ -98,7 +104,7 @@ export const MnemonicInput = forwardRef<TextInputInstance, MnemonicInputProps>((
                 spellCheck={false}
                 smartInsertDelete={false}
                 keyboardType='default'
-                maxLength={100}
+                maxLength={300}
                 placeholder={translate("mnemonicPhrasePlaceholder")}
                 placeholderTextColor={placeholderTextColor}
                 selectTextOnFocus={true}                    
@@ -107,7 +113,7 @@ export const MnemonicInput = forwardRef<TextInputInstance, MnemonicInputProps>((
             <View style={$buttonContainer}>
                 {mnemonic ? (
                     <Button
-                        onPress={onConfirm}
+                        onPress={onConfirmClean}
                         tx='commonConfirm'                        
                     />
                 ) : (
