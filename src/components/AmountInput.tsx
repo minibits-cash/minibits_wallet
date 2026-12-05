@@ -1,5 +1,5 @@
 import React, { forwardRef, useState, useEffect, useRef, useCallback } from "react"
-import { TextInput, TextStyle, View, ViewStyle, TextInputInstance } from "react-native"
+import { Platform, TextInput, TextStyle, View, ViewStyle, TextInputInstance } from "react-native"
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -193,12 +193,14 @@ export const AmountInput = forwardRef<TextInputInstance, AmountInputProps>(
     // A zero amount is cleared on focus (placeholder "0" stands in), so typing replaces it.
     // selectTextOnFocus alone is unreliable here: on iOS a TAP focus places the caret after
     // the select-all, so a field focused by tapping (not autofocus) kept its "0" prefix.
+    // iOS only: on Android an EMPTY centred field draws its caret at the screen edge, and
+    // selectTextOnFocus does select the "0" there, so typing overwrites it.
     const isZero = (v: string) => !toNumber(stripGrouping(v))
 
     const handleTopFocus = () => {
       setHasTopAmountFocusedOnce(true)
       setFocused('top')
-      if (editable && isZero(topValue)) {
+      if (Platform.OS === 'ios' && editable && isZero(topValue)) {
         setTopValue('')
         onChangeText('')
       }
