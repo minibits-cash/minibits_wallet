@@ -35,6 +35,7 @@ import {
   TranHistoryScreen,  
   TransferScreen,
   TopupScreen,
+  SwapScreen,
   OwnKeysScreen,
   TokenReceiveScreen,
   NwcScreen,
@@ -58,6 +59,7 @@ const WalletStack = createNativeStackNavigator({
     Transfer: TransferScreen,
     TransferOnchain: OnchainTransferScreen,
     Topup: TopupScreen,
+    Swap: SwapScreen,
     CashuPaymentRequest: CashuPaymentRequestScreen,
     //POS: POSScreen,
   }

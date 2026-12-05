@@ -213,8 +213,11 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
 
             // Set wallet tab to preferred unit
             const preferredUnit: MintUnit = userSettingsStore.preferredUnit
-            const preferredTabIndex = routes.findIndex(route => route.key === preferredUnit)    
-            if(tabIndex !== preferredTabIndex) {
+            const preferredTabIndex = routes.findIndex(route => route.key === preferredUnit)
+            if(preferredTabIndex === -1 && routes.length > 0) {
+                // preferred unit's mints were all removed → reset to the first available unit
+                userSettingsStore.setPreferredUnit(routes[0].key)
+            } else if(tabIndex !== preferredTabIndex) {
                 onTabChange(preferredTabIndex)
             }
 
@@ -264,11 +267,12 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
 
 
     const onTabChange = (tabIndex: number) => {
-        if(groupedMints.length === 0) {
+        // preferredUnit may point to a unit whose mints were all removed → findIndex gives -1
+        if(groupedMints.length === 0 || !routes[tabIndex]) {
             return
         }
 
-        const currentUnit = routes[tabIndex].key 
+        const currentUnit = routes[tabIndex].key
         log.trace('[onTabChange] currentUnit', currentUnit)
 
         setCurrentUnit(currentUnit)
@@ -516,6 +520,12 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
             screen: 'MintInfo',
             params: {mintUrl}            
         })
+    }
+
+    const gotoSwap = function () {
+        setIsMintsModalVisible(false)
+        // @ts-ignore
+        navigation.navigate('Swap', {unit: currentUnit})
     }
 
     const gotoTopup = function (mintUrl?: string) {
@@ -931,6 +941,8 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
                     onTopup={gotoTopup}
                     onPay={gotoPay}                    
                     onMintInfo={gotoMintInfo}
+                    onSwap={gotoSwap}
+                    isSwapVisible={mintsStore.mintCount > 1 || (mintsStore.allMints[0]?.units.length ?? 0) > 1}
                 />
             }
             onBackButtonPress={toggleMintsModal}
@@ -1115,6 +1127,8 @@ const MintsByUnitList = observer(function (props: {
     onTopup: Function
     onPay: Function    
     onMintInfo: Function    
+    onSwap: Function
+    isSwapVisible: boolean
 }) {
     
     const [selectedMintUrl, setSelectedMintUrl] = useState<string | undefined>(undefined)
@@ -1239,6 +1253,18 @@ const MintsByUnitList = observer(function (props: {
                 )}
                 </View>
             ))}
+            {props.isSwapVisible && (
+            <Button
+                tx="walletScreen_swapFunds"
+                LeftAccessory={() => (
+                    <Icon icon='faArrowRightArrowLeft' color={color} size={spacing.small} />
+                )}
+                preset='secondary'
+                textStyle={{fontSize: 14, color}}
+                onPress={() => props.onSwap()}
+                style={{alignSelf: 'center', marginTop: spacing.small}}
+            />
+            )}
         </>
     )
 })

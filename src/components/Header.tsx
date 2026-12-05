@@ -151,6 +151,8 @@ export interface HeaderProps {
    * Defaults to 60.
    */
   scrollDistance?: number
+  /** Status bar icons. Default light, for the coloured header; dark on a light background. */
+  statusBarStyle?: "light-content" | "dark-content"
 }
 
 interface HeaderActionProps {
@@ -168,9 +170,9 @@ interface HeaderActionProps {
 /* Keeps status bar style in sync with navigation focus — only applies when this screen is active.
    Uses React Native's StatusBar (status bar only) so it does not override the nav bar icon style
    managed by the root SystemBars in AppNavigator. */
-function FocusAwareStatusBar() {
+function FocusAwareStatusBar(props: {barStyle: "light-content" | "dark-content"}) {
   const isFocused = useIsFocused()
-  return isFocused ? <StatusBar barStyle="light-content" /> : null
+  return isFocused ? <StatusBar barStyle={props.barStyle} /> : null
 }
 
 /**
@@ -211,6 +213,7 @@ export function Header(props: HeaderProps) {
     containerStyle: $containerStyleOverride,
     scrollY,
     scrollDistance = 60,
+    statusBarStyle = "light-content",
   } = props
 
   const $containerInsets = useSafeAreaInsetsStyle(safeAreaEdges)
@@ -232,7 +235,7 @@ export function Header(props: HeaderProps) {
 
   return (
     <View style={[$container, $containerInsets, { backgroundColor }, $containerStyleOverride]}>
-      <FocusAwareStatusBar />
+      <FocusAwareStatusBar barStyle={statusBarStyle} />
       <View style={[$wrapper, $styleOverride]}>
         <HeaderAction
           tx={leftTx}

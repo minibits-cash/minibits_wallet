@@ -43,6 +43,11 @@ interface AmountInputProps {
    * tightens up again. Screens that have not opted in are unchanged.
    */
   isSwapHintVisible?: boolean
+  /**
+   * Rendered on the plain screen background instead of the coloured header band: uses
+   * the regular text colours, which the header-tuned ones are unreadable against.
+   */
+  isOnBackground?: boolean
 }
 
 // ─── Swap hint spacing ───────────────────────────────────────────────────────
@@ -113,6 +118,7 @@ export const AmountInput = forwardRef<TextInputInstance, AmountInputProps>(
       onBlur,
       style,
       isSwapHintVisible = false,
+      isOnBackground = false,
       ...rest
     },
     ref
@@ -139,14 +145,17 @@ export const AmountInput = forwardRef<TextInputInstance, AmountInputProps>(
     const [hasBottomAmountFocusedOnce, setHasBottomAmountFocusedOnce] = useState(false)
     const [hasBeenFirstTimeConverted, setHasBeenFirstTimeConverted] = useState<boolean>(false)
 
-    const focusedInputColor = useThemeColor("amountInput")
-    const convertedAmountColor = useThemeColor("headerSubTitle")
-    const symbolColor = useThemeColor("headerSubTitle")
+    const focusedInputColor = useThemeColor(isOnBackground ? "text" : "amountInput")
+    const convertedAmountColor = useThemeColor(isOnBackground ? "textDim" : "headerSubTitle")
+    const symbolColor = useThemeColor(isOnBackground ? "textDim" : "headerSubTitle")
 
     // which fiat are we converting to/from (major units)
     const fiatCode = userSettingsStore.exchangeCurrency
     const fiatPrecision = fiatCode ? Currencies[fiatCode]!.precision ?? 100 : null// cents per unit
-    const topIsSat = getCurrency(unit).code === CurrencyCode.SAT
+    // Bitcoin-denominated top units convert to fiat through sats; MSAT is 1/1000 of one.
+    const topCode = getCurrency(unit).code
+    const topIsSat = topCode === CurrencyCode.SAT || topCode === CurrencyCode.MSAT
+    const satsPerTopUnit = topCode === CurrencyCode.MSAT ? 0.001 : 1
 
     // values shown in inputs
     const [topValue, setTopValue] = useState(value)
@@ -181,13 +190,26 @@ export const AmountInput = forwardRef<TextInputInstance, AmountInputProps>(
     // very value it had just formatted.
     const MAX_TYPED_LENGTH = 9
 
+    // A zero amount is cleared on focus (placeholder "0" stands in), so typing replaces it.
+    // selectTextOnFocus alone is unreliable here: on iOS a TAP focus places the caret after
+    // the select-all, so a field focused by tapping (not autofocus) kept its "0" prefix.
+    const isZero = (v: string) => !toNumber(stripGrouping(v))
+
     const handleTopFocus = () => {
       setHasTopAmountFocusedOnce(true)
       setFocused('top')
+      if (editable && isZero(topValue)) {
+        setTopValue('')
+        onChangeText('')
+      }
       onFocus?.()
     }
 
     const handleTopBlur = () => {
+      if (topValue === '') {
+        setTopValue('0')
+        onChangeText('0')
+      }
       setHasTopAmountFocusedOnce(false)
       onBlur?.()
     }
@@ -211,9 +233,8 @@ export const AmountInput = forwardRef<TextInputInstance, AmountInputProps>(
       if (!walletStore.exchangeRate || !fiatCode || !fiatPrecision) return "0"
 
       if (topIsSat) {
-        // top is sat/msat etc. Convert to sats first, then sats -> cents -> major
-        const satPrecision = getCurrency(unit).precision // 1
-        const sats = round(toNumber(v) * satPrecision, 0) || 0
+        // top is sat/msat. Convert to sats first, then sats -> cents -> major
+        const sats = (toNumber(v) || 0) * satsPerTopUnit
 
         // convertToFromSats(from SAT) returns FIAT PRECISION UNITS (cents)
         const cents = convertToFromSats(sats, CurrencyCode.SAT, walletStore.exchangeRate)        
@@ -236,7 +257,7 @@ export const AmountInput = forwardRef<TextInputInstance, AmountInputProps>(
         // bottom is FIAT major. Convert major -> cents -> sats -> top (sat/msat)
         const cents = round(toNumber(v) * fiatPrecision, 0) || 0
         const sats = convertToFromSats(cents, fiatCode, walletStore.exchangeRate)
-        return formatCurrency(sats, CurrencyCode.SAT, true)
+        return formatCurrency(round(sats / satsPerTopUnit, 0), CurrencyCode.SAT, true)
       } else {
         // bottom is SATS. Convert sats -> cents -> FIAT major (top)
         const sats = round(toNumber(v), 0) || 0
@@ -270,7 +291,10 @@ export const AmountInput = forwardRef<TextInputInstance, AmountInputProps>(
       } else {
         setBottomValue("0")
       }
-    }, [])
+    // Re-run on unit change, not just mount: a screen may switch the unit under a mounted
+    // input (SwapScreen's target unit). Deciding visibility once left the converted line up
+    // for a unit it does not apply to, which recalcBottom then priced as fiat.
+    }, [unit])
 
     useEffect(() => {
       log.trace(`[AmountInput.useEffect:value] setTopValue`, value)
@@ -453,6 +477,8 @@ export const AmountInput = forwardRef<TextInputInstance, AmountInputProps>(
           keyboardType="decimal-pad"
           returnKeyType="done"
           selectTextOnFocus={!hasTopAmountFocusedOnce}
+          placeholder="0"
+          placeholderTextColor={convertedAmountColor}
           editable={editable}
           {...rest}
         />

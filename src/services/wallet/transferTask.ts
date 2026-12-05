@@ -15,6 +15,39 @@ export const TRANSFER_TASK = 'transferTask'
 export const TRANSFER_ONCHAIN_TASK = 'transferOnchainTask'
 
 /**
+ * Stamp a transfer that failed in prepare() or execute() as ERROR (EXPIRED for an
+ * expired invoice), unless execute()'s error handler already settled it (PENDING,
+ * RECOVERED, ERROR). prepare() may throw after creating the draft; its errors carry
+ * the transactionId so the draft still gets stamped.
+ */
+export function markTransferFailed(transactionId: number | undefined, e: any) {
+    transactionId ??= e?.params?.transactionId
+    const txAfterError = transactionId ? transactionsStore.findById(transactionId) : undefined
+
+    if (
+        txAfterError &&
+        txAfterError.status !== TransactionStatus.PENDING &&
+        txAfterError.status !== TransactionStatus.RECOVERED &&
+        txAfterError.status !== TransactionStatus.ERROR
+    ) {
+        // Only prepare's expiry check puts `expiry` in the error params.
+        const status = e?.params?.expiry ? TransactionStatus.EXPIRED : TransactionStatus.ERROR
+        let transactionData: TransactionData[] = []
+        try { transactionData = JSON.parse(txAfterError.data) } catch {}
+        transactionData.push({
+            status,
+            error: WalletUtils.formatError(e),
+            createdAt: new Date(),
+        })
+        txAfterError.update({
+            status,
+            data: JSON.stringify(transactionData),
+        })
+    }
+    return txAfterError
+}
+
+/**
  * Backward-compatible transfer (lightning melt) task wrapper.
  *
  * Preserves the historical `WalletTask.transferQueueAwaitable` contract: a
@@ -102,33 +135,7 @@ export const transferTask = async function (
     } catch (e: any) {
         // prepare() may throw after creating the draft (e.g. expired invoice); its
         // errors carry the transactionId so the draft still gets stamped ERROR/EXPIRED.
-        transactionIdForRecovery ??= e?.params?.transactionId
-        let txAfterError = transactionIdForRecovery
-            ? transactionsStore.findById(transactionIdForRecovery)
-            : undefined
-
-        if (txAfterError && txAfterError.status !== TransactionStatus.PENDING) {
-            // execute()'s error handler may have already marked tx RECOVERED;
-            // only stamp ERROR if execute() didn't.
-            if (
-                txAfterError.status !== TransactionStatus.RECOVERED &&
-                txAfterError.status !== TransactionStatus.ERROR
-            ) {
-                // Only prepare's expiry check puts `expiry` in the error params.
-                const status = e?.params?.expiry ? TransactionStatus.EXPIRED : TransactionStatus.ERROR
-                let transactionData: TransactionData[] = []
-                try { transactionData = JSON.parse(txAfterError.data) } catch {}
-                transactionData.push({
-                    status,
-                    error: WalletUtils.formatError(e),
-                    createdAt: new Date(),
-                })
-                txAfterError.update({
-                    status,
-                    data: JSON.stringify(transactionData),
-                })
-            }
-        }
+        const txAfterError = markTransferFailed(transactionIdForRecovery, e)
 
         return {
             taskFunction: TRANSFER_TASK,
@@ -227,34 +234,9 @@ export const transferOnchainTask = async function (
     } catch (e: any) {
         // prepare() may throw after creating the draft (e.g. expired invoice); its
         // errors carry the transactionId so the draft still gets stamped ERROR/EXPIRED.
-        transactionIdForRecovery ??= e?.params?.transactionId
-        const txAfterError = transactionIdForRecovery
-            ? transactionsStore.findById(transactionIdForRecovery)
-            : undefined
-
-        // A PENDING transaction is in flight at the mint — never stamp it ERROR, that
-        // would hide a real payment. execute()'s handler may also already have marked it
-        // RECOVERED (paid despite a client error).
-        if (txAfterError && txAfterError.status !== TransactionStatus.PENDING) {
-            if (
-                txAfterError.status !== TransactionStatus.RECOVERED &&
-                txAfterError.status !== TransactionStatus.ERROR
-            ) {
-                // Only prepare's expiry check puts `expiry` in the error params.
-                const status = e?.params?.expiry ? TransactionStatus.EXPIRED : TransactionStatus.ERROR
-                let transactionData: TransactionData[] = []
-                try { transactionData = JSON.parse(txAfterError.data) } catch {}
-                transactionData.push({
-                    status,
-                    error: WalletUtils.formatError(e),
-                    createdAt: new Date(),
-                })
-                txAfterError.update({
-                    status,
-                    data: JSON.stringify(transactionData),
-                })
-            }
-        }
+        // A PENDING transaction is in flight at the mint — never stamped ERROR, that
+        // would hide a real payment.
+        const txAfterError = markTransferFailed(transactionIdForRecovery, e)
 
         return {
             taskFunction: TRANSFER_ONCHAIN_TASK,

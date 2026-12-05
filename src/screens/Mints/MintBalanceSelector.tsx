@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react"
-import { FlatList, Keyboard, LayoutAnimation, Platform, View, ViewStyle } from "react-native"
+import { FlatList, Keyboard, LayoutAnimation, Platform, Pressable, View, ViewStyle } from "react-native"
 import { observer } from "mobx-react-lite"
 import { Button, Card, Icon, IconTypes} from "../../components"
 import { spacing, useThemeColor } from "../../theme"
@@ -9,12 +9,13 @@ import { MintUnit } from "../../services/wallet/currency"
 import { useStores } from "../../models"
 import { log } from "../../services"
 import { MintListItem } from "./MintListItem"
+import { translate } from "../../i18n"
 
 export const MintBalanceSelector = observer(function (props: {
     mintBalances: MintBalance[]
     selectedMintBalance?: MintBalance
     unit: MintUnit
-    title: string
+    title?: string
     confirmTitle?: string
     confirmIcon?: IconTypes
     secondaryConfirmTitle?: string
@@ -31,6 +32,14 @@ export const MintBalanceSelector = observer(function (props: {
      */
     requiredCapability?: (mint: Mint) => boolean
     unsupportedReason?: string
+    /**
+     * Unit to show each row's balance in. Defaults to `unit`. For lists that span
+     * units (e.g. swap destination), where a mint may not hold `unit` at all.
+     */
+    rowUnit?: (balance: MintBalance) => MintUnit
+    style?: ViewStyle
+    /** Rendered inside the card, below the list — content that belongs to the selection. */
+    BottomComponent?: React.ReactNode
     onMintBalanceSelect: any
     onSecondaryMintBalanceSelect?: any
     onCancel?: any
@@ -84,6 +93,16 @@ export const MintBalanceSelector = observer(function (props: {
   
     const onMintSelect = function (balance: MintBalance) {
       log.trace('onMintBalanceSelect', balance.mintUrl)
+      // Picking a mint is the end of browsing the list — fold it back to the selection.
+      if (collapsible && allVisible) {
+        // Not on iOS: a layout animation committed while the tapped row's TouchableOpacity
+        // is still fading back from its pressed state freezes it dimmed (same as
+        // WalletScreen's mint list, c39bdb7).
+        if (Platform.OS === 'android') {
+          LayoutAnimation.easeInEaseOut()
+        }
+        setAllVisible(false)
+      }
       return props.onMintBalanceSelect(balance)
     }
     
@@ -91,7 +110,7 @@ export const MintBalanceSelector = observer(function (props: {
     const secondaryIconColor = useThemeColor("textDim")
   
     return (
-      <View style={{flex: 1}}>
+      <View style={[{flex: 1}, props.style]}>
         <Card
           style={props.mintBalances.length > 1 && collapsible ? [$card, {paddingTop: spacing.extraSmall}] : [$card, {paddingVertical: spacing.extraSmall}]}
           label={props.title}                    
@@ -100,6 +119,12 @@ export const MintBalanceSelector = observer(function (props: {
               <FlatList<MintBalance>
                   data={props.mintBalances}
                   renderItem={({ item, index }) => {
+                      // Collapsed: render nothing for unselected rows. display:'none' only reached
+                      // the row's inner touchable, so each hidden row still kept its container
+                      // padding and pushed a lower-ordered selection further down.
+                      if (!allVisible && collapsible && props.selectedMintBalance && props.selectedMintBalance.mintUrl !== item.mintUrl) {
+                        return null
+                      }
                       const mint = mintsStore.findByUrl(item.mintUrl)!
                       const isDisabled = props.requiredCapability
                         ? !props.requiredCapability(mint)
@@ -110,30 +135,31 @@ export const MintBalanceSelector = observer(function (props: {
                               key={item.mintUrl}
                               mint={mint}
                               mintBalance={item}
-                              selectedUnit={props.unit}
+                              selectedUnit={props.rowUnit ? props.rowUnit(item) : props.unit}
                               onMintSelect={() => onMintSelect(item)}
                               isSelectable={true}
                               isSelected={!!props.selectedMintBalance ? props.selectedMintBalance.mintUrl === item.mintUrl : false}
                               isDisabled={isDisabled}
                               disabledReason={props.unsupportedReason}
                               separator={index === 0 || allVisible === false ? undefined : 'top'}
-                              style={(!allVisible && collapsible && props.selectedMintBalance && props.selectedMintBalance.mintUrl !== item.mintUrl) ? {display: 'none'} : {}}
                           />
                       )
                   }}
                   keyExtractor={(item) => item.mintUrl} 
                   style={{ flexGrow: 0, maxHeight: spacing.screenHeight * 0.35 }}
                   ListFooterComponent={props.mintBalances.length > 1 && collapsible ? (
-                    <View style={{alignItems: 'center'}}>
-                      <Button 
-                        tx={allVisible ? 'commonHideMore' : 'commonShowMore'}
-                        onPress={toggleAllVisible}
-                        preset='tertiary'
-                        textStyle={{fontSize: 14}}
-                      />
-                    </View>
+                    <Pressable
+                      onPress={toggleAllVisible}
+                      hitSlop={spacing.small}
+                      accessibilityRole='button'
+                      accessibilityLabel={translate(allVisible ? 'commonHideMore' : 'commonShowMore')}
+                      style={$toggle}
+                    >
+                      <Icon icon={allVisible ? 'faChevronUp' : 'faChevronDown'} color={secondaryIconColor} size={12} />
+                    </Pressable>
                   ) : undefined}
               /> 
+              {props.BottomComponent}
             </>
           }
         />
@@ -185,6 +211,12 @@ export const MintBalanceSelector = observer(function (props: {
     )
   })
 
+
+  const $toggle: ViewStyle = {
+    alignItems: 'center',
+    paddingTop: spacing.tiny,
+    paddingBottom: spacing.extraSmall,
+  }
 
   const $card: ViewStyle = {
     marginBottom: spacing.small,
