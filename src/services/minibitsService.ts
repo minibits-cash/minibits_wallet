@@ -163,18 +163,12 @@ const updateWalletProfile = async function (update: {name?: string, lud16?: stri
 }
 
 
-const updateWalletProfileNip05 = async function (update: {newPubkey: string, name: string, nip05: string, lud16: string, avatar: string}) {    
+export type NewPubkeyProof = {newPubkeyChallenge: string, newPubkeySignature: string}
+
+const updateWalletProfileNip05 = async function (update: {newPubkey: string, name: string, nip05: string, lud16: string, avatar: string} & NewPubkeyProof) {    
     const url = MINIBITS_SERVER_API_HOST + '/profile'
     const method = 'PUT'    
-    const { newPubkey, name, nip05, lud16, avatar } = update
-    
-    const body = {            
-        newPubkey,
-        nip05,
-        lud16,        
-        name,
-        avatar
-    }        
+    const body = update
 
     const walletProfile = await fetchApi(url + `/nip05`, {
         method,        
@@ -210,17 +204,11 @@ const updateDeviceToken = async function (deviceToken: string) {
 
 // recover profile address, avatar and seedHash from former profile (if exists, otherwise only seedHash is linked) to the current one.
 // newPubkey is the NIP-06 derived pubkey from the recovered mnemonic - server will rotate profile to this pubkey
-const recoverProfile = async function (seedHash: string, newPubkey?: string) {
+const recoverProfile = async function (seedHash: string, newPubkey: string, proof: NewPubkeyProof) {
     const url = MINIBITS_SERVER_API_HOST + '/profile'
     const method = 'PUT'
 
-    const body: { seedHash: string, newPubkey?: string } = {        
-        seedHash
-    }
-
-    if (newPubkey) {
-        body.newPubkey = newPubkey
-    }
+    const body = { seedHash, newPubkey, ...proof }
 
     const walletProfile = await fetchApi(url + `/recover`, {
         method,
@@ -228,7 +216,7 @@ const recoverProfile = async function (seedHash: string, newPubkey?: string) {
         jwtAuthRequired: true
     }) as WalletProfileRecord
 
-    log.info('[recoverProfile]', `Recovered wallet profile `, {walletAddress: walletProfile.nip05, pubkeyRotated: !!newPubkey})
+    log.info('[recoverProfile]', `Recovered wallet profile `, {walletAddress: walletProfile.nip05, newPubkey})
 
     return walletProfile
 }

@@ -414,7 +414,7 @@ export const ImportBackupScreen = observer(function ImportBackupScreen({ route }
           // Pass newPubkey so server rotates the profile to the derived pubkey.
           await walletProfileStore.recover(              
               seedHashRef.current,
-              nostrKeys.publicKey
+              nostrKeys
           )
 
           // Update both seed and Nostr keys to derived values

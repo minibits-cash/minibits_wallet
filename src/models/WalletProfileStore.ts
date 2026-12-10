@@ -6,6 +6,20 @@ import { Err } from '../utils/AppError'
 import { getRandomUsername } from '../utils/usernames'
 import type { AvatarSelection } from '../utils/avatar'
 import { getRootStore } from './helpers/getRootStore'
+import { proveKeyControl } from './AuthStore'
+import type { NewPubkeyProof } from '../services/minibitsService'
+
+// Server requires a fresh single-use challenge signed by newPubkey. On 401 (challenge
+// expired/used) retry once with a new challenge, then let the error surface.
+const withNewPubkeyProof = async function <T>(newKeys: NostrKeyPair, request: (proof: NewPubkeyProof) => Promise<T>): Promise<T> {
+    try {
+        return await request(await proveKeyControl(newKeys))
+    } catch (e: any) {
+        if (e.params?.status !== 401) throw e
+        log.warn('[withNewPubkeyProof] New pubkey proof rejected, retrying once', {newPubkey: newKeys.publicKey})
+        return await request(await proveKeyControl(newKeys))
+    }
+}
 
 
 export type WalletProfile = {    
@@ -166,18 +180,19 @@ export const WalletProfileStoreModel = types
             log.debug('[updateAvatar] ', 'Wallet picture updated in the WalletProfileStore', {self, publishedEvent})
             return self         
         }),
-        updateNip05: flow(function* updateNip05(newPubkey: string, name: string, nip05: string, lud16: string, picture: string, isOwnProfile: boolean) {
-
+        updateNip05: flow(function* updateNip05(newKeys: NostrKeyPair, name: string, nip05: string, lud16: string, picture: string, isOwnProfile: boolean) {
+            const newPubkey = newKeys.publicKey
             log.trace('[updateNip05]', {currentPubkey: self.pubkey, newPubkey})
 
-            let profileRecord: WalletProfileRecord = yield MinibitsClient.updateWalletProfileNip05(
-                { 
+            let profileRecord: WalletProfileRecord = yield withNewPubkeyProof(newKeys, proof =>
+                MinibitsClient.updateWalletProfileNip05({
                     newPubkey,
                     nip05,
                     lud16,
                     name,
-                    avatar: picture
-                }
+                    avatar: picture,
+                    ...proof
+                })
             )
 
             log.trace('[updateNip05] ', 'profileRecord', {profileRecord})
@@ -188,15 +203,15 @@ export const WalletProfileStoreModel = types
             log.info('[updateNip05] ', 'Wallet nip05 updated in the WalletProfileStore', {self})
             return self         
         }),
-        recover: flow(function* recover(seedHash: string, newPubkey?: string) {
+        recover: flow(function* recover(seedHash: string, newKeys: NostrKeyPair) {
 
-            let profileRecord: WalletProfileRecord = yield MinibitsClient.recoverProfile(
-                seedHash, newPubkey
+            let profileRecord: WalletProfileRecord = yield withNewPubkeyProof(newKeys, proof =>
+                MinibitsClient.recoverProfile(seedHash, newKeys.publicKey, proof)
             )
 
             self.hydrate(profileRecord)
 
-            log.info('[recover] ', 'Wallet profile recovered in WalletProfileStore', {self, pubkeyRotated: !!newPubkey})
+            log.info('[recover] ', 'Wallet profile recovered in WalletProfileStore', {self, newPubkey: newKeys.publicKey})
             return self
         }),
         recoverAddress: flow(function* recoverAddress(seedHash: string) {

@@ -193,7 +193,7 @@ export const OwnKeysScreen = observer(function OwnKeysScreen({ route }: Props) {
             setIsLoading(true)
             // update wallet profile on server
             await walletProfileStore.updateNip05(
-                ownProfile.pubkey,
+                ownKeyPair,
                 ownProfile.name as string,
                 ownProfile.nip05 as string,
                 ownProfile.lud16 || '',

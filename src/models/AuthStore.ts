@@ -1,7 +1,7 @@
 import {Instance, SnapshotOut, types, flow} from 'mobx-state-tree'
-import {JwtTokens, KeyChain, log, MinibitsClient, NostrEvent, NostrKeyPair, NostrUnsignedEvent} from '../services'
+import {JwtTokens, KeyChain, log, MinibitsClient, NostrKeyPair, NostrUnsignedEvent} from '../services'
 import AppError, { Err } from '../utils/AppError'
-import { finalizeEvent, getEventHash, verifyEvent } from 'nostr-tools/pure'
+import { finalizeEvent, verifyEvent } from 'nostr-tools/pure'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { decodeJwtExpiry } from '../utils/authUtils'
 
@@ -29,6 +29,38 @@ export interface VerifyChallengeResponse {
 export interface TokenPair {
   accessToken: string
   refreshToken: string  
+}
+
+// Signs the NIP-42 style auth event (kind 22242) for a challenge. Server rebuilds this
+// exact event to verify, so tags and created_at must not change.
+export const signAuthChallenge = function (nostrKeys: NostrKeyPair, challengeResponse: AuthChallengeResponse) {
+    const authEvent: NostrUnsignedEvent = {
+        kind: 22242,
+        pubkey: nostrKeys.publicKey,
+        tags: [['relay', process.env.MINIBITS_RELAY_URL as string], ['challenge', challengeResponse.challenge]],
+        content: '',
+        created_at: challengeResponse.createdAt
+    }
+
+    const signedEvent = finalizeEvent(authEvent, hexToBytes(nostrKeys.privateKey))
+
+    if (!verifyEvent(signedEvent)) {
+        throw new AppError(Err.VALIDATION_ERROR, 'Failed to sign authentication challenge')
+    }
+
+    return signedEvent
+}
+
+// Proof that we hold the private key of a pubkey the profile is being moved to.
+// Challenge is requested without deviceId and is single-use, valid 5 min.
+export const proveKeyControl = async function (nostrKeys: NostrKeyPair) {
+    const challengeResponse = await MinibitsClient.getAuthChallenge(nostrKeys.publicKey)
+    const signedEvent = signAuthChallenge(nostrKeys, challengeResponse)
+
+    return {
+        newPubkeyChallenge: challengeResponse.challenge,
+        newPubkeySignature: signedEvent.sig,
+    }
 }
 
 export const AuthStoreModel = types
@@ -164,24 +196,7 @@ export const AuthStoreModel = types
         log.trace('[enrollDevice] Received challenge', { challenge: challengeResponse.challenge })
 
         // Step 2: Sign the challenge with Nostr private key
-        let authUnsignedEvent: NostrUnsignedEvent = {
-            kind: 22242,
-            pubkey: nostrKeys.publicKey,
-            tags: [['relay', process.env.MINIBITS_RELAY_URL as string], ['challenge', challengeResponse.challenge]],
-            content: '',
-            created_at: challengeResponse.createdAt
-        }
-
-        let authEvent = {...authUnsignedEvent} as unknown as NostrEvent
-        
-        authEvent.id = getEventHash(authUnsignedEvent)
-        
-        const privateKeyBytes = hexToBytes(nostrKeys.privateKey)
-        const signedEvent = finalizeEvent(authEvent, privateKeyBytes)
-
-        if (!verifyEvent(signedEvent)) {
-            throw new AppError(Err.VALIDATION_ERROR, 'Failed to sign authentication challenge')
-        }
+        const signedEvent = signAuthChallenge(nostrKeys, challengeResponse)
 
         log.trace('[enrollDevice] Signed challenge event', { signedEvent })
 

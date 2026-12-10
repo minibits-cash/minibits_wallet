@@ -119,7 +119,7 @@ export const PrivacyScreen = observer(function PrivacyScreen({ route }: Props) {
             // Uses recover endpoint with same seedHash to atomically rotate pubkey
             await walletProfileStore.recover(                
                 keys.SEED.seedHash,
-                derivedNostrKeys.publicKey
+                derivedNostrKeys
             )
 
             // Update local keys
@@ -176,7 +176,7 @@ export const PrivacyScreen = observer(function PrivacyScreen({ route }: Props) {
 
             // update wallet profile on server
             await walletProfileStore.updateNip05(
-                derivedKeyPair.publicKey,
+                derivedKeyPair,
                 name,
                 name + MINIBITS_NIP05_DOMAIN, // nip05
                 name + MINIBITS_NIP05_DOMAIN, // lud16
