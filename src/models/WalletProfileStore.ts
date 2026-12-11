@@ -117,7 +117,10 @@ export const WalletProfileStoreModel = types
             self.name = name // default name is set on server side, equals walletId
             self.nip05 = nip05 // default is name@minibits.cash set on server side
             self.lud16 = lud16 // equals to nip05 for all @minibits.cash addresses, set on server side
-            self.picture = avatar // default picture is set on server side              
+            // Own nostr profile keeps its own picture locally, the server only stores minibits avatars.
+            if(!self.isOwnProfile) {
+                self.picture = avatar // default picture is set on server side
+            }
             self.avatarSelection = undefined // picture came from the server, saved traits no longer describe it
             self.pubkey = pubkey                
             self.walletId = walletId
@@ -190,15 +193,19 @@ export const WalletProfileStoreModel = types
                     nip05,
                     lud16,
                     name,
-                    avatar: picture,
                     ...proof
                 })
             )
 
             log.trace('[updateNip05] ', 'profileRecord', {profileRecord})
 
-            self.hydrate(profileRecord)
+            // set before hydrate, it decides which picture is kept and published to relays
             self.isOwnProfile = isOwnProfile
+            if(isOwnProfile) {
+                self.picture = picture
+            }
+
+            self.hydrate(profileRecord)
             
             log.info('[updateNip05] ', 'Wallet nip05 updated in the WalletProfileStore', {self})
             return self         

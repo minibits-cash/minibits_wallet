@@ -21,7 +21,7 @@ import {
 } from '../components'
 import {useStores} from '../models'
 import AppError from '../utils/AppError'
-import { KeyChain, MinibitsClient, log } from '../services'
+import { KeyChain, log } from '../services'
 import { MINIBITS_NIP05_DOMAIN } from '@env'
 import { StackActions, StaticScreenProps, useNavigation } from '@react-navigation/native'
 import { translate } from '../i18n'
@@ -171,16 +171,13 @@ export const PrivacyScreen = observer(function PrivacyScreen({ route }: Props) {
             // set name to default walletId
             const name = walletProfileStore.walletId as string
 
-            // get random image
-            const pictures = await MinibitsClient.getRandomPictures() // TODO PERF
-
             // update wallet profile on server
             await walletProfileStore.updateNip05(
                 derivedKeyPair,
                 name,
                 name + MINIBITS_NIP05_DOMAIN, // nip05
                 name + MINIBITS_NIP05_DOMAIN, // lud16
-                pictures[0],
+                '', // picture, server renders a fresh avatar on reset
                 false // isOwnProfile
             )
 

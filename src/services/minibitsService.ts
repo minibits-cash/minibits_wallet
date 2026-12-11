@@ -90,21 +90,6 @@ const logout = async function (refreshToken: string) {
 }
 
 
-const getRandomPictures = async function () {
-    const url = MINIBITS_SERVER_API_HOST + '/profile'  
-    const method = 'GET'    
-    
-    const avatars = await fetchApi(url + `/avatars`, {
-        method,
-        jwtAuthRequired: true,        
-    }) as string[]
-
-    log.trace('[getRandomPictures]', `Got pictures`)
-
-    return avatars
-}
-
-
 // server renders and stores the PNG from the selected avatar traits
 const updateWalletAvatar = async function (avatar: AvatarSelection) {
     const url = MINIBITS_SERVER_API_HOST + '/profile/avatar'
@@ -140,15 +125,14 @@ const createWalletProfile = async function (walletId: string, seedHash: string) 
 }
 
 // what is passed in {update} gets updated
-const updateWalletProfile = async function (update: {name?: string, lud16?: string, avatar?: string}) {    
+const updateWalletProfile = async function (update: {name?: string, lud16?: string}) {    
     const url = MINIBITS_SERVER_API_HOST + '/profile'
     const method = 'PUT'    
-    const { name, lud16, avatar } = update
+    const { name, lud16 } = update
     
     const body = {       
         name,
         lud16,
-        avatar,        
     }        
 
     const walletProfile = await fetchApi(url, {
@@ -165,7 +149,7 @@ const updateWalletProfile = async function (update: {name?: string, lud16?: stri
 
 export type NewPubkeyProof = {newPubkeyChallenge: string, newPubkeySignature: string}
 
-const updateWalletProfileNip05 = async function (update: {newPubkey: string, name: string, nip05: string, lud16: string, avatar: string} & NewPubkeyProof) {    
+const updateWalletProfileNip05 = async function (update: {newPubkey: string, name: string, nip05: string, lud16: string} & NewPubkeyProof) {    
     const url = MINIBITS_SERVER_API_HOST + '/profile'
     const method = 'PUT'    
     const body = update
@@ -460,7 +444,6 @@ export const MinibitsClient = {
     updateDeviceToken,
     recoverProfile,
     recoverAddress,   
-    getRandomPictures,
     updateWalletAvatar,
     getWalletProfileBySeedHash,
     createDonation,

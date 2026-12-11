@@ -97,7 +97,6 @@ export const ProfileScreen = observer(function ProfileScreen({ route }: Props) {
 
             // update own profile based on data from relays
             await MinibitsClient.updateWalletProfile({
-                avatar: profile.picture || '', // this is https:// link
                 lud16: profile.lud16 || '',
                 name: profile.name
             })            
