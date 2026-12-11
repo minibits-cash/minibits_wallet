@@ -22,7 +22,6 @@ import {TransferOperationApi} from './transferOperationApi'
 import {
     MAX_SWAP_INPUT_SIZE,
     MAX_SYNC_INPUT_SIZE,
-    SWAP_ALL_TASK,
     SWAP_DENOMINATION_TASK,
     SYNC_STATE_WITH_ALL_MINTS_TASK,
     SYNC_STATE_WITH_MINT_TASK,
@@ -522,116 +521,6 @@ const syncStateWithMintQueueAwaitable = (
 }
 
 /*
- * swapAllTask sends all proofs to pending and swaps them with the mint for standard amount preference
- * This decreases the total number of proofs held by the wallet. Used to optimize exported backup size.
- * Heavy, needs to run using the foreground service. May freeze the wallet.
- */
-const swapAllTask = async function (): Promise<WalletTaskResult> {
-    log.trace('[swapAllTask] start')
-
-    if (mintsStore.mintCount === 0) {
-        return {
-            taskFunction: SWAP_ALL_TASK,
-            message: 'No mints to swap with.',
-        }
-    }
-
-    let initialProofsCount = 0
-    let finalProofsCount = 0
-    const errors: string[] = []
-    const maxBatchSize = MAX_SWAP_INPUT_SIZE
-
-    for (const mint of mintsStore.allMints) {
-        for (const unit of mint.units) {
-            const proofsToOptimize = proofsStore.getByMint(mint.mintUrl, {state: 'UNSPENT', unit, ascending: true})
-
-            if (proofsToOptimize.length === 0) {
-                continue
-            }
-
-            initialProofsCount += proofsToOptimize.length
-            const mintBalance = mint.balances
-
-            if (proofsToOptimize.length > maxBatchSize) {
-                let index = 0
-                for (let i = 0; i < proofsToOptimize.length; i += maxBatchSize) {
-                    index++
-                    const batch = proofsToOptimize.slice(i, i + maxBatchSize)
-                    const batchAmount = CashuUtils.getProofsAmount(batch)
-
-                    const sendResult = await sendTask(
-                        mintBalance!,
-                        batchAmount,
-                        unit,
-                        `Optimize ecash #${index}`,
-                        batch,
-                    )
-
-                    const encodedTokenToReceive: string = sendResult.transaction?.outputToken ?? ''
-
-                    const tokenToReceive = getDecodedToken(encodedTokenToReceive, mint.keysetIds)
-                    const tokenAmount = CashuUtils.getProofsAmount(tokenToReceive.proofs)
-
-                    const receiveResult = await receiveBatchTask(
-                        tokenToReceive,
-                        tokenAmount,
-                        tokenToReceive.memo as string,
-                        encodedTokenToReceive,
-                    )
-
-                    await syncStateWithMintTask({proofsToSync: batch, mintUrl: mint.mintUrl, proofState: 'PENDING'})
-
-                    if (receiveResult.receivedProofsCount && receiveResult.receivedProofsCount > 0) {
-                        finalProofsCount += receiveResult.receivedProofsCount
-                    }
-
-                    if (receiveResult.error) {
-                        errors.push(receiveResult.error.message)
-                    }
-                }
-            } else {
-                const proofsAmount = CashuUtils.getProofsAmount(proofsToOptimize)
-
-                const sendResult = await sendTask(
-                    mintBalance!,
-                    proofsAmount,
-                    unit,
-                    `Optimize ecash`,
-                    proofsToOptimize,
-                )
-
-                const encodedTokenToReceive: string = sendResult.transaction?.outputToken ?? ''
-                const tokenToReceive = getDecodedToken(encodedTokenToReceive, mint.keysetIds)
-                const tokenAmount = CashuUtils.getProofsAmount(tokenToReceive.proofs)
-
-                const receiveResult = await receiveBatchTask(
-                    tokenToReceive,
-                    tokenAmount,
-                    tokenToReceive.memo as string,
-                    encodedTokenToReceive,
-                )
-
-                if (receiveResult.receivedProofsCount && receiveResult.receivedProofsCount > 0) {
-                    finalProofsCount += receiveResult.receivedProofsCount
-                }
-
-                if (receiveResult.error) {
-                    errors.push(receiveResult.error.message)
-                }
-            }
-        }
-    }
-
-    return {
-        taskFunction: SWAP_ALL_TASK,
-        message: `Proofs optimization completed with ${errors.length} errors. Proofs number went from ${initialProofsCount} to ${finalProofsCount}`,
-        initialProofsCount,
-        finalProofsCount,
-        errors,
-    }
-}
-
-/*
  * swapByDenominationTask swaps only proofs with the given denomination (amount)
  * for a single mint identified by mintUrl.
  */
@@ -750,14 +639,6 @@ const swapByDenominationTask = async function (
     }
 }
 
-const swapAllQueue = async function (): Promise<void> {
-    const now = new Date().getTime()
-    return SyncQueue.addPrioritizedTask(
-        `swapAllTask-${now}`,
-        async () => await swapAllTask(),
-    )
-}
-
 const swapByDenominationQueue = async function (
     denomination: number,
     mintUrl: string,
@@ -773,6 +654,5 @@ export const SyncOperationService = {
     syncStateWithAllMintsQueueAwaitable,
     syncStateWithMintQueueAwaitable,
     syncStateWithMintTask,
-    swapAllQueue,
     swapByDenominationQueue,
 }

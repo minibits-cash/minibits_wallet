@@ -24,6 +24,7 @@ import { Database, KeyChain, log } from '../services'
 import Clipboard from '@react-native-clipboard/clipboard'
 import { useStores } from '../models'
 import {MnemonicInput} from './Recovery/MnemonicInput'
+import { AddressNotRecovered } from './Recovery/AddressNotRecovered'
 import { MINIBITS_MINT_URL } from '@env'
 import { delay } from '../utils/utils'
 import { verticalScale } from '@gocodingnow/rn-size-matters'
@@ -71,6 +72,7 @@ export const ImportBackupScreen = observer(function ImportBackupScreen({ route }
     const [isLoading, setIsLoading] = useState(false)    
     const [error, setError] = useState<AppError | undefined>()        
     const [statusMessage, setStatusMessage] = useState<string>()
+    const [isAddressNotRecovered, setIsAddressNotRecovered] = useState(false)
     const [isConfirmModalVisible, setIsConfirmModalVisible] = useState(false)
 
 
@@ -412,10 +414,27 @@ export const ImportBackupScreen = observer(function ImportBackupScreen({ route }
           // In case there is a profile linked to provided seedHash,
           // it's address, avatar and seed is recovered to the current profile.
           // Pass newPubkey so server rotates the profile to the derived pubkey.
-          await walletProfileStore.recover(              
-              seedHashRef.current,
-              nostrKeys
-          )
+          try {
+              await walletProfileStore.recover(
+                  seedHashRef.current,
+                  nostrKeys
+              )
+          } catch (e: any) {
+              if(e.name !== Err.PROFILE_KEY_MISMATCH) throw e
+
+              // Server profile stays on the current key, so must the wallet: finish without
+              // the address and keep current seed, keys and tokens.
+              walletStore.resetWallets() // drops instances holding the provided seed
+
+              if(!mintsStore.mintExists(MINIBITS_MINT_URL)) {
+                  await mintsStore.addMint(MINIBITS_MINT_URL)
+              }
+
+              setStatusMessage('')
+              setIsLoading(false)
+              setIsAddressNotRecovered(true) // swaps the ecash to the current seed, then goes to the wallet
+              return
+          }
 
           // Update both seed and Nostr keys to derived values
           const keysCopy = { ...keys }
@@ -607,6 +626,7 @@ export const ImportBackupScreen = observer(function ImportBackupScreen({ route }
             onBackButtonPress={toggleConfirmModal}
             onBackdropPress={toggleConfirmModal}
         />
+        {isAddressNotRecovered && <AddressNotRecovered />}
         {error && <ErrorModal error={error} />}
         {info && <InfoModal message={info} />}
         {isLoading && <Loading statusMessage={statusMessage} textStyle={{color: 'white'}} style={{backgroundColor: headerBg, opacity: 1}}/>}    

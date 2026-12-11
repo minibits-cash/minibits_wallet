@@ -604,7 +604,9 @@ export const WalletStoreModel = types
             transactionId: number,
             options?: {
               increaseCounterBy?: number,
-              inFlightRequest?: InFlightRequest<ReceiveParams>       
+              inFlightRequest?: InFlightRequest<ReceiveParams>
+              /** Same as in send: the output counter range, before the swap request is sent. */
+              onCountersReserved?: (info: OperationCounters) => void
             }            
         ) {    
             const mintInstance = self.getMintModelInstance(mintUrl)
@@ -689,6 +691,7 @@ export const WalletStoreModel = types
                     onCountersReserved: (info: OperationCounters) => {
                       reservedCounters = info
                       log.debug('[WalletStore.receive] Counters reserved', info)
+                      options?.onCountersReserved?.(info)
                     }
                   }
                 )

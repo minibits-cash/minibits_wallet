@@ -9,7 +9,7 @@ import { colors, spacing, useThemeColor } from '../theme'
 import { Icon, ListItem, Screen, Text, Card, Loading, ErrorModal, Button } from '../components'
 import { useHeader } from '../utils/useHeader'
 import AppError, { Err } from '../utils/AppError'
-import { MinibitsClient, log } from '../services'
+import { KeyChain, MinibitsClient, log } from '../services'
 import { useStores } from '../models'
 import { MnemonicInput } from './Recovery/MnemonicInput'
 import { MINIBITS_NIP05_DOMAIN } from '@env'
@@ -29,7 +29,7 @@ export const RecoverWalletAddressScreen = observer(function RecoverWalletAddress
     },
   })
 
-  const { walletProfileStore, walletStore } = useStores()
+  const { walletProfileStore } = useStores()
 
   const mnemonicInputRef = useRef<TextInputInstance>(null)
   const seedRef = useRef<Uint8Array | null>(null)
@@ -109,13 +109,13 @@ export const RecoverWalletAddressScreen = observer(function RecoverWalletAddress
       setIsLoading(true)
       setStatusMessage(translate("recovery_recoveringAddress"))      
 
-      const keys = await walletStore.getCachedWalletKeys()
-
-      log.trace('[onCompleteAddress] Wallet keys', { keys })
+      // only signs the proof of seed ownership, never saved
+      const seedKeys = KeyChain.deriveNostrKeyPair(mnemonic)
 
       // keeps current wallet seed as we do not recover ecash linked to the provided seed
-      await walletProfileStore.recoverAddress(        
-        seedHashRef.current
+      await walletProfileStore.recoverAddress(
+        seedHashRef.current,
+        seedKeys
       )
 
       setStatusMessage(translate('recovery_completed'))
@@ -126,7 +126,10 @@ export const RecoverWalletAddressScreen = observer(function RecoverWalletAddress
       //@ts-ignore
       navigation.navigate('Tabs')
     } catch (e: any) {
-      handleError(e)
+      handleError(e.name === Err.PROFILE_KEY_MISMATCH
+        ? new AppError(Err.PROFILE_KEY_MISMATCH, translate('recovery_addressKeyMismatch'), { caller: 'onCompleteAddress', status: e.params?.status })
+        : e
+      )
     }
   }
 

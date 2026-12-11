@@ -17,6 +17,7 @@ import {MeltOperationService} from './wallet/operations/meltOperations'
 import {SendOperationService} from './wallet/operations/sendOperations'
 import {ReceiveOperationService} from './wallet/operations/receiveOperations'
 import {SyncOperationService} from './wallet/operations/syncOperations'
+import {SwapAllOperationService, SwapAllResult} from './wallet/operations/swapAllOperations'
 import {InFlightOperationService} from './wallet/operations/inFlightOperations'
 import {InterruptedOperationService} from './wallet/operations/interruptedOperations'
 import {PendingOperationService} from './wallet/operations/pendingOperations'
@@ -121,7 +122,7 @@ type WalletTaskService = {
         p2pk?: {pubkey: string; locktime?: number; refundKeys?: Array<string>},
         draftTransactionId?: number,
     ) => Promise<TransactionTaskResult>
-    swapAllQueue: () => Promise<void>
+    swapAllQueueAwaitable: (secrets?: string[]) => Promise<SwapAllResult>
     swapByDenominationQueue: (denomination: number, mintUrl: string) => Promise<void>
     topupQueueAwaitable: (
         mintBalanceToTopup: MintBalance,
@@ -183,7 +184,7 @@ export const WalletTask: WalletTaskService = {
     syncStateWithAllMintsQueueAwaitable: SyncOperationService.syncStateWithAllMintsQueueAwaitable,
     syncStateWithMintQueueAwaitable: SyncOperationService.syncStateWithMintQueueAwaitable,
     syncStateWithMintTask: SyncOperationService.syncStateWithMintTask,
-    swapAllQueue: SyncOperationService.swapAllQueue,
+    swapAllQueueAwaitable: SwapAllOperationService.swapAllQueueAwaitable,
     swapByDenominationQueue: SyncOperationService.swapByDenominationQueue,
     // In-flight recovery
     resolveInterruptedQueue: InterruptedOperationService.resolveInterruptedQueue,

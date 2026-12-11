@@ -38,6 +38,7 @@ import { WalletUtils } from '../services/wallet/utils'
 import { MintUnit, formatCurrency, getCurrency } from '../services/wallet/currency'
 import { translate } from '../i18n'
 import { MnemonicInput } from './Recovery/MnemonicInput'
+import { AddressNotRecovered } from './Recovery/AddressNotRecovered'
 import { StaticScreenProps, useNavigation } from '@react-navigation/native'
 
 const RESTORE_INDEX_INTERVAL = 50
@@ -80,6 +81,7 @@ export const SeedRecoveryScreen = observer(function SeedRecoveryScreen({ route }
     const [lastRecoveredAmount, setLastRecoveredAmount] = useState<number>(0)
     const [totalRecoveredAmount, setTotalRecoveredAmount] = useState<number>(0)
     const [statusMessage, setStatusMessage] = useState<string>()
+    const [isAddressNotRecovered, setIsAddressNotRecovered] = useState(false)
 
 
     const toggleResultModal = () => {
@@ -487,10 +489,29 @@ export const SeedRecoveryScreen = observer(function SeedRecoveryScreen({ route }
             // In case there is a profile linked to provided seedHash,
             // it's address, avatar and seed is recovered to the current profile.
             // Pass newPubkey so server rotates the profile to the derived pubkey.
-            await walletProfileStore.recover(                
-                seedHashRef.current,
-                nostrKeys
-            )
+            try {
+                await walletProfileStore.recover(
+                    seedHashRef.current,
+                    nostrKeys
+                )
+            } catch (e: any) {
+                if(e.name !== Err.PROFILE_KEY_MISMATCH) throw e
+
+                // Server profile stays on the current key, so must the wallet: finish without
+                // the address and keep current seed, keys and tokens.
+                walletStore.resetWallets() // drops instances holding the provided seed
+
+                if(!mintsStore.mintExists(MINIBITS_MINT_URL)) {
+                    await mintsStore.addMint(MINIBITS_MINT_URL)
+                }
+
+                userSettingsStore.setIsOnboarded(true)
+
+                setStatusMessage('')
+                setIsLoading(false)
+                setIsAddressNotRecovered(true) // swaps the ecash to the current seed, then goes to the wallet
+                return
+            }
 
             // Update both seed and Nostr keys to derived values
             const keysCopy = { ...keys }
@@ -816,6 +837,7 @@ return (
         onBackButtonPress={toggleResultModal}
         onBackdropPress={toggleResultModal}
         />             
+        {isAddressNotRecovered && <AddressNotRecovered />}
         {error && <ErrorModal error={error} />}
         {info && <InfoModal message={info} />}
         {isLoading && <Loading statusMessage={statusMessage} textStyle={{color: 'white'}} style={{backgroundColor: headerBg, opacity: 1}}/>}    

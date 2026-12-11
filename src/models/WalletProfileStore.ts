@@ -220,10 +220,10 @@ export const WalletProfileStoreModel = types
             log.info('[recover] ', 'Wallet profile recovered in WalletProfileStore', {self, newPubkey: newKeys.publicKey})
             return self
         }),
-        recoverAddress: flow(function* recoverAddress(seedHash: string) {
+        recoverAddress: flow(function* recoverAddress(seedHash: string, seedKeys: NostrKeyPair) {
 
-            let profileRecord: WalletProfileRecord = yield MinibitsClient.recoverAddress(
-                seedHash
+            let profileRecord: WalletProfileRecord = yield withNewPubkeyProof(seedKeys, proof =>
+                MinibitsClient.recoverAddress(seedHash, seedKeys.publicKey, proof)
             )
 
             self.hydrate(profileRecord)

@@ -57,7 +57,7 @@ export type ProofReservation = {
 
 /**
  * Reservations whose operation sends the locked proofs to the mint while the row
- * is open: a swap (transfer's preemptive swap, an online send) or a melt.
+ * is open: a swap (transfer's preemptive swap, an online send, a swap-all batch) or a melt.
  *
  * If the process dies with one of these open, the mint may already have consumed
  * the proofs — a blind rollback to UNSPENT would then show spent ecash as balance
@@ -71,4 +71,5 @@ export const INTERRUPTIBLE_OPERATION_TYPES: ReadonlySet<string> = new Set([
     'transfer-melt',
     'transfer-melt-after-swap',
     'send-online-swap',
+    'swap-all',
 ])

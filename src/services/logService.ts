@@ -51,6 +51,13 @@ if (!__DEV__) {
             }
             return event
         },
+        // Sentry records request urls on its own, bypassing our logger
+        beforeBreadcrumb: function (breadcrumb) {
+            if (typeof breadcrumb.data?.url === 'string') {
+                breadcrumb.data.url = redactSensitive(breadcrumb.data.url)
+            }
+            return breadcrumb
+        },
         enableLogs: true,
     })
 }
@@ -84,6 +91,8 @@ const redactSensitive = (text: string): string => {
         .replace(/nsec1[ac-hj-np-z02-9]{20,}/gi, 'nsec1[redacted]')
         // cashu tokens are base64url (v4 CBOR / v3 JSON), not bech32
         .replace(/cashu[AB][A-Za-z0-9_-]{40,}/g, 'cashu[redacted]')
+        // seedHash in urls (/seedHash/<hex>) and strings, it alone is enough to recover a profile
+        .replace(/(seedHash\W{1,10})[0-9a-f]{64}/gi, '$1[redacted]')
         // JWTs (header.payload.signature)
         .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[jwt redacted]')
 }
@@ -270,4 +279,4 @@ const logMilestone = (message: string, params: Record<string, any> = {}): void =
     Sentry.logger.info(redactSensitive(fixTagSpacing(message)), redactParams(params))
 }
 
-export { log, logMilestone }
+export { log, logMilestone, redactSensitive }

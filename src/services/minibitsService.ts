@@ -205,12 +205,16 @@ const recoverProfile = async function (seedHash: string, newPubkey: string, proo
 
 // recover address only from the profile identified by seedHash to the current profile
 // keep current avatar, seed and nostr keys.
-const recoverAddress = async function (seedHash: string) {
+// proof is signed by the key derived from the seed phrase the address belongs to
+const recoverAddress = async function (seedHash: string, seedPubkey: string, proof: NewPubkeyProof) {
     const url = MINIBITS_SERVER_API_HOST + '/profile'
     const method = 'PUT'
 
-    const body: { seedHash: string } = {        
-        seedHash
+    const body = {
+        seedHash,
+        seedPubkey,
+        seedPubkeyChallenge: proof.newPubkeyChallenge,
+        seedPubkeySignature: proof.newPubkeySignature,
     }
 
     const walletProfile = await fetchApi(url + `/recoverAddress`, {
