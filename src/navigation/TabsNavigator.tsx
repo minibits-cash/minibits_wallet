@@ -36,7 +36,6 @@ import {
   TransferScreen,
   TopupScreen,
   SwapScreen,
-  OwnKeysScreen,
   TokenReceiveScreen,
   NwcScreen,
   CashuPaymentRequestScreen,
@@ -103,7 +102,6 @@ const ContactsStack = createNativeStackNavigator({
     Conversation: ConversationScreen,
     AddContact: AddContactScreen,
     Scan: ScanScreen,
-    OwnKeys: OwnKeysScreen,
     WalletName: WalletNameScreen,    
   }
 })

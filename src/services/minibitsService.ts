@@ -125,14 +125,13 @@ const createWalletProfile = async function (walletId: string, seedHash: string) 
 }
 
 // what is passed in {update} gets updated
-const updateWalletProfile = async function (update: {name?: string, lud16?: string}) {    
+const updateWalletProfile = async function (update: {name?: string}) {    
     const url = MINIBITS_SERVER_API_HOST + '/profile'
     const method = 'PUT'    
-    const { name, lud16 } = update
+    const { name } = update
     
     const body = {       
         name,
-        lud16,
     }        
 
     const walletProfile = await fetchApi(url, {
@@ -149,18 +148,17 @@ const updateWalletProfile = async function (update: {name?: string, lud16?: stri
 
 export type NewPubkeyProof = {newPubkeyChallenge: string, newPubkeySignature: string}
 
-const updateWalletProfileNip05 = async function (update: {newPubkey: string, name: string, nip05: string, lud16: string} & NewPubkeyProof) {    
-    const url = MINIBITS_SERVER_API_HOST + '/profile'
-    const method = 'PUT'    
-    const body = update
+// moves a profile with own nostr keys back to its default walletId@minibits.cash address under newPubkey
+const resetWalletProfile = async function (newPubkey: string, proof: NewPubkeyProof) {
+    const url = MINIBITS_SERVER_API_HOST + '/profile/reset'
 
-    const walletProfile = await fetchApi(url + `/nip05`, {
-        method,        
-        body,
+    const walletProfile = await fetchApi(url, {
+        method: 'PUT',
+        body: { newPubkey, ...proof },
         jwtAuthRequired: true
     }) as WalletProfileRecord
 
-    log.info('[updateWalletProfileNip05]', `Updated wallet profile nip05`, walletProfile.nip05)
+    log.info('[resetWalletProfile]', `Reset wallet profile`, {nip05: walletProfile.nip05, newPubkey})
 
     return walletProfile
 }
@@ -440,7 +438,7 @@ export const MinibitsClient = {
     logout,
     createWalletProfile,
     updateWalletProfile,
-    updateWalletProfileNip05,
+    resetWalletProfile,
     updateDeviceToken,
     recoverProfile,
     recoverAddress,   

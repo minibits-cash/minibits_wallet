@@ -31,7 +31,6 @@ export * from './PictureScreen'
 export * from './WalletNameScreen'
 export * from './ConversationScreen'
 export * from './AddContactScreen'
-export * from './OwnKeysScreen'
 
 // SettingsNavigator
 export * from './SettingsScreen'

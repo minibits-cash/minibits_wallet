@@ -3,6 +3,7 @@ import { Metadata } from 'nostr-tools/kinds'
 import {KeyChain, MinibitsClient, NostrClient, NostrKeyPair, NostrUnsignedEvent} from '../services'
 import {log} from '../services/logService'
 import { Err } from '../utils/AppError'
+import { MINIBITS_NIP05_DOMAIN } from '@env'
 import { getRandomUsername } from '../utils/usernames'
 import type { AvatarSelection } from '../utils/avatar'
 import { getRootStore } from './helpers/getRootStore'
@@ -54,11 +55,17 @@ export const WalletProfileStoreModel = types
         picture: types.optional(types.string, ''),
         lud16: types.maybe(types.maybeNull(types.string)),
         device: types.maybe(types.maybeNull(types.string)),        
-        isOwnProfile: types.optional(types.boolean, false),        
+        isOwnProfile: types.optional(types.boolean, false), // legacy, own nostr keys import was removed
         avatarSelection: types.maybe(types.frozen<AvatarSelection>()), // traits of the last saved custom avatar, reloaded by the editor
     })
     .actions(self => ({  
         publishToRelays: flow(function* publishToRelays() {
+            if(self.isOwnProfile) {
+                // would overwrite user's real kind-0 with only the few fields the wallet knows
+                log.debug('[publishToRelays] Skipping, wallet uses own Nostr keys.')
+                return
+            }
+
             try {
                 const hasKeys = yield KeyChain.hasWalletKeys()
                 
@@ -92,6 +99,12 @@ export const WalletProfileStoreModel = types
                 const relaysToPublish: string[]  = relaysStore.allUrls
                 const keys: NostrKeyPair = (yield KeyChain.getWalletKeys()).NOSTR
 
+                // While keys are being rotated, the old key must not sign (and overwrite its kind-0 with) the new profile.
+                if(keys.publicKey !== pubkey) {
+                    log.debug('[publishToRelays] Skipping, wallet keys do not match the profile yet.')
+                    return
+                }
+
                 log.debug('[publishToRelays]', 'Publish profile to relays', {profileEvent, relaysToPublish})
 
                 const publishedEvent: Event | undefined = yield NostrClient.publish(
@@ -117,6 +130,8 @@ export const WalletProfileStoreModel = types
             self.name = name // default name is set on server side, equals walletId
             self.nip05 = nip05 // default is name@minibits.cash set on server side
             self.lud16 = lud16 // equals to nip05 for all @minibits.cash addresses, set on server side
+            // Server is the authority, local state can be stale after a reinstall or a backup import.
+            self.isOwnProfile = !nip05.endsWith(MINIBITS_NIP05_DOMAIN)
             // Own nostr profile keeps its own picture locally, the server only stores minibits avatars.
             if(!self.isOwnProfile) {
                 self.picture = avatar // default picture is set on server side
@@ -183,32 +198,16 @@ export const WalletProfileStoreModel = types
             log.debug('[updateAvatar] ', 'Wallet picture updated in the WalletProfileStore', {self, publishedEvent})
             return self         
         }),
-        updateNip05: flow(function* updateNip05(newKeys: NostrKeyPair, name: string, nip05: string, lud16: string, picture: string, isOwnProfile: boolean) {
-            const newPubkey = newKeys.publicKey
-            log.trace('[updateNip05]', {currentPubkey: self.pubkey, newPubkey})
+        reset: flow(function* reset(newKeys: NostrKeyPair) {
 
             let profileRecord: WalletProfileRecord = yield withNewPubkeyProof(newKeys, proof =>
-                MinibitsClient.updateWalletProfileNip05({
-                    newPubkey,
-                    nip05,
-                    lud16,
-                    name,
-                    ...proof
-                })
+                MinibitsClient.resetWalletProfile(newKeys.publicKey, proof)
             )
 
-            log.trace('[updateNip05] ', 'profileRecord', {profileRecord})
+            self.hydrate(profileRecord) // clears isOwnProfile
 
-            // set before hydrate, it decides which picture is kept and published to relays
-            self.isOwnProfile = isOwnProfile
-            if(isOwnProfile) {
-                self.picture = picture
-            }
-
-            self.hydrate(profileRecord)
-            
-            log.info('[updateNip05] ', 'Wallet nip05 updated in the WalletProfileStore', {self})
-            return self         
+            log.info('[reset] ', 'Wallet profile reset to Minibits address', {nip05: self.nip05})
+            return self
         }),
         recover: flow(function* recover(seedHash: string, newKeys: NostrKeyPair) {
 

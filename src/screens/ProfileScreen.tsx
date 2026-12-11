@@ -4,11 +4,11 @@ import {ScrollView, TextStyle, View, ViewStyle} from 'react-native'
 import {colors, spacing, useThemeColor} from '../theme'
 import {Icon, ListItem, Screen, Text, Card, BottomModal, Button, InfoModal, ErrorModal, Loading, Header} from '../components'
 import {useStores} from '../models'
-import AppError, { Err } from '../utils/AppError'
+import AppError from '../utils/AppError'
 import { ProfileHeader } from '../components/ProfileHeader'
 import Clipboard from '@react-native-clipboard/clipboard'
-import { log } from '../services/logService'
-import { KeyChain, MinibitsClient, NostrClient, NostrProfile } from '../services'
+import { NostrClient } from '../services'
+import { resetOwnProfile } from '../utils/resetOwnProfile'
 import { translate } from '../i18n'
 import { CollapsibleText } from '../components/CollapsibleText'
 import { CommonActions, StaticScreenProps, useNavigation } from '@react-navigation/native'
@@ -24,7 +24,7 @@ export const ProfileScreen = observer(function ProfileScreen({ route }: Props) {
     const {
         prevScreen
     } = route.params ?? {}
-    const {walletProfileStore, userSettingsStore, relaysStore, walletStore} = useStores() 
+    const {walletProfileStore, userSettingsStore, relaysStore, walletStore, authStore} = useStores() 
     const {npub, nip05, pubkey} = walletProfileStore    
     const nprofile = NostrClient.encodeNprofile(pubkey, relaysStore.allUrls)
 
@@ -51,12 +51,6 @@ export const ProfileScreen = observer(function ProfileScreen({ route }: Props) {
     }
 
 
-    const gotoPrivacy = function() {
-        toggleUpdateModal()
-        //@ts-ignore
-        navigation.navigate('Privacy')
-    }
-
     const toggleKeysModal = () => {
         setIsKeysModalVisible(previousState => !previousState)
     }
@@ -70,43 +64,18 @@ export const ProfileScreen = observer(function ProfileScreen({ route }: Props) {
     }
 
 
-    const onSyncOwnProfile = async function () {
+    const onResetOwnProfile = async function () {
         try {
-            setIsLoading(true)
             toggleUpdateModal()
-            
-            if(!walletProfileStore.nip05) {                
-                throw new AppError(
-                  Err.VALIDATION_ERROR, 
-                  translate("profileMissingAddressError"), 
-                  { caller: 'onSyncOwnProfile' }
-                )
-            }
-            
-            const profile: NostrProfile = await NostrClient.getNormalizedNostrProfile(walletProfileStore.nip05, relaysStore.allUrls)
-            
-            if(profile.pubkey !== walletProfileStore.pubkey) {
-              throw new AppError(
-                Err.VALIDATION_ERROR, 
-                translate("profilePublicKeyMismatchError"),
-                {caller: 'onSyncOwnProfile', profile, pubkey: walletProfileStore.pubkey}
-              )
-            }
+            setIsLoading(true)
 
-            log.trace('[onSyncOwnProfile]', {profile})
+            await resetOwnProfile({walletProfileStore, walletStore, authStore})
 
-            // update own profile based on data from relays
-            await MinibitsClient.updateWalletProfile({
-                lud16: profile.lud16 || '',
-                name: profile.name
-            })            
-                 
             setIsLoading(false)
-            setInfo(translate('syncCompleted'))
-            return
-        } catch (e: any) {                 
+            setInfo(translate('resetOwnProfileCompleted', {address: walletProfileStore.nip05}))
+        } catch (e: any) {
             handleError(e)
-        }        
+        }
     }
 
 
@@ -172,21 +141,12 @@ export const ProfileScreen = observer(function ProfileScreen({ route }: Props) {
                             />
                         )}
                         {walletProfileStore.isOwnProfile && (
-                            <>
-                            <ListItem
-                                tx="syncOwnProfile"
-                                subTx="syncOwnProfileDesc"
-                                leftIcon='faRotate'
-                                onPress={onSyncOwnProfile}
-                                bottomSeparator={true}
-                            />
                             <ListItem
                                 tx="resetOwnProfile"
                                 subTx="resetOwnProfileDesc"
                                 leftIcon='faXmark'
-                                onPress={gotoPrivacy}
+                                onPress={onResetOwnProfile}
                             />
-                            </>
                         )} 
                     </>
                 }

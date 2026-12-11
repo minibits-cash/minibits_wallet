@@ -208,7 +208,7 @@ const $noteRow: ViewStyle = {
     marginBottom: spacing.small,
 }
 
-// Same compact input + attached button as RelaysScreen / OwnKeysScreen.
+// Same compact input + attached button as RelaysScreen.
 const $noteInput: TextStyle = {
     flex: 1,
     borderTopLeftRadius: spacing.small,

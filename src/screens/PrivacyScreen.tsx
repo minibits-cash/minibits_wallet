@@ -22,7 +22,7 @@ import {
 import {useStores} from '../models'
 import AppError from '../utils/AppError'
 import { KeyChain, log } from '../services'
-import { MINIBITS_NIP05_DOMAIN } from '@env'
+import { resetOwnProfile } from '../utils/resetOwnProfile'
 import { StackActions, StaticScreenProps, useNavigation } from '@react-navigation/native'
 import { translate } from '../i18n'
 
@@ -144,55 +144,15 @@ export const PrivacyScreen = observer(function PrivacyScreen({ route }: Props) {
         }
     }
 
-    const gotoOwnKeys = function() { 
-        //@ts-ignore       
-        navigation.navigate('ContactsNavigator', {screen: 'OwnKeys'})
-    }
-
     const resetProfile = async function() {
         setIsLoading(true)
 
         try {
-            const cachedKeys = await walletStore.getCachedWalletKeys()
-            if (!cachedKeys || !cachedKeys.SEED?.mnemonic) {
-                throw new Error('Wallet keys or mnemonic not available')
-            }
+            await resetOwnProfile({walletProfileStore, walletStore, authStore})
 
-            // Derive Nostr keys from mnemonic (NIP-06) instead of generating random keys
-            const derivedKeyPair = KeyChain.deriveNostrKeyPair(cachedKeys.SEED.mnemonic)
-
-            // update Nostr keys
-            const keys = { ...cachedKeys }
-            keys['NOSTR'] = derivedKeyPair
-
-            await KeyChain.saveWalletKeys(keys)
-            walletStore.cleanCachedWalletKeys()
-
-            // set name to default walletId
-            const name = walletProfileStore.walletId as string
-
-            // update wallet profile on server
-            await walletProfileStore.updateNip05(
-                derivedKeyPair,
-                name,
-                name + MINIBITS_NIP05_DOMAIN, // nip05
-                name + MINIBITS_NIP05_DOMAIN, // lud16
-                '', // picture, server renders a fresh avatar on reset
-                false // isOwnProfile
-            )
-
-            // Re-authenticate with derived keys to get fresh JWT tokens
-            await authStore.clearTokens()
-            await authStore.enrollDevice(derivedKeyPair)
-
-            // Update derived keys state
-            setIsDerivedKeys(true)
-
-            // @ts-ignore
-            navigation.navigate('ContactsNavigator', {
-                screen: 'Profile'
-            })
+            setIsDerivedKeys(KeyChain.areNostrKeysDerived(await walletStore.getCachedWalletKeys()))
             setIsLoading(false)
+            setInfo(translate('resetOwnProfileCompleted', {address: walletProfileStore.nip05}))
         } catch (e: any) {
             handleError(e)
         }
@@ -292,49 +252,31 @@ export const PrivacyScreen = observer(function PrivacyScreen({ route }: Props) {
                 </>
                 }
             />*/}
-            <Card
-                style={[$card, {marginTop: -spacing.extraLarge * 1.5}]}
-                ContentComponent={
-                <>                    
-                    <ListItem
-                        tx="nostr_useOwnProfile_title"
-                        subText={walletProfileStore.isOwnProfile 
-                          ? walletProfileStore.nip05 
-                          : translate("nostr_useOwnProfile_desc")
-                        }
-                        leftIcon={'faShareNodes'}
-                        leftIconColor={
-                            walletProfileStore.isOwnProfile
-                            ? colors.palette.iconViolet200
-                            : iconColor as string
-                        }
-                        leftIconInverse={true}
-                        RightComponent={                                   
-                            <>
-                            {walletProfileStore.isOwnProfile ? (
+            {walletProfileStore.isOwnProfile && (
+                <Card
+                    style={[$card, {marginTop: -spacing.extraLarge * 1.5}]}
+                    ContentComponent={
+                        <ListItem
+                            tx="nostr_ownProfile_title"
+                            subText={walletProfileStore.nip05}
+                            leftIcon={'faShareNodes'}
+                            leftIconColor={colors.palette.iconViolet200}
+                            leftIconInverse={true}
+                            RightComponent={
                                 <Button
                                     style={{maxHeight: 10, marginTop: spacing.medium}}
                                     preset="secondary"
                                     tx="commonReset"
                                     onPress={resetProfile}
                                 />
-                            ) : (
-                                <Button
-                                    style={{maxHeight: 10, marginTop: spacing.medium}}
-                                    preset="secondary"
-                                    tx="commonImport"
-                                    onPress={gotoOwnKeys}
-                                />
-                            )}
-                            </>                        
-                        }
-                        style={$item}
-                    />
-                </>
-                }
-            />
+                            }
+                            style={$item}
+                        />
+                    }
+                />
+            )}
             <Card
-                style={[$card, {marginTop: spacing.medium}]}
+                style={[$card, {marginTop: walletProfileStore.isOwnProfile ? spacing.medium : -spacing.extraLarge * 1.5}]}
                 ContentComponent={
                 <>
                     <ListItem
