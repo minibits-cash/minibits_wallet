@@ -674,8 +674,8 @@
 	"settingsScreen_restartTheme": "Reinicie la billetera para aplicar el nuevo tema.",
 	"settingsScreen_security": "Seguridad",
 	"settingsScreen_standingOrdersSubtext": {
-		"one": "%{count} pago activo",
-		"other": "%{count} pagos activos"
+		"one": "%{count} activo",
+		"other": "%{count} activos"
 	},
 	"settingsScreen_standingOrdersTitle": "Pagos recurrentes",
 	"settingsScreen_theme": "Tema",

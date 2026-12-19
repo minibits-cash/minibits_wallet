@@ -674,8 +674,8 @@
 	"settingsScreen_restartTheme": "Reštartuj peňaženku na aplikovanie novej témy.",
 	"settingsScreen_security": "Bezpečnosť",
 	"settingsScreen_standingOrdersSubtext": {
-		"one": "%{count} aktívny príkaz",
-		"other": "Aktívne príkazy: %{count}"
+		"one": "%{count} aktívny",
+		"other": "%{count} aktívne"
 	},
 	"settingsScreen_standingOrdersTitle": "Trvalé príkazy",
 	"settingsScreen_theme": "Téma",

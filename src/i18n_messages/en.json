@@ -659,8 +659,8 @@
 	"settingsScreen_restartTheme": "Restart the wallet to apply the new theme.",
 	"settingsScreen_security": "Security",
 	"settingsScreen_standingOrdersSubtext": {
-		"one": "%{count} active payment",
-		"other": "%{count} active payments"
+		"one": "%{count} active",
+		"other": "%{count} active"
 	},
 	"settingsScreen_standingOrdersTitle": "Recurring payments",
 	"settingsScreen_theme": "Theme",

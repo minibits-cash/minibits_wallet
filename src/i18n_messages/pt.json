@@ -674,8 +674,8 @@
 	"settingsScreen_restartTheme": "Reinicie a carteira para aplicar novo tema.",
 	"settingsScreen_security": "Segurança",
 	"settingsScreen_standingOrdersSubtext": {
-		"one": "%{count} pagamento ativo",
-		"other": "%{count} pagamentos ativos"
+		"one": "%{count} ativo",
+		"other": "%{count} ativos"
 	},
 	"settingsScreen_standingOrdersTitle": "Pagamentos recorrentes",
 	"settingsScreen_theme": "Tema",
