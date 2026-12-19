@@ -59,6 +59,9 @@ export type WalletEvents = {
     // pay_invoice stop waiting for its async melt exactly when the background
     // context is going away, instead of using a separate timeout.
     ev_nwcListenerClosing: void
+
+    // Emitted by standingOrderService whenever a run of an order changes state.
+    ev_standingOrderRun: {orderRef: string}
 }
 
 declare module '../../utils/eventEmitter' {

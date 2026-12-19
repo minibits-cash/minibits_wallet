@@ -10,6 +10,7 @@ import { CurrencyCode } from "./wallet/currency"
 import type { AvatarSelection } from "../utils/avatar"
 import { rootStoreInstance } from "../models"
 import { AuthChallengeResponse, TokenPair, VerifyChallengeResponse } from "../models/AuthStore"
+import type { ServerStandingOrder, StandingOrderSchedule } from "./standingOrders/types"
  // refresh
 
 type MinibitsRequestArgs = {
@@ -356,6 +357,68 @@ const getExchangeRate = async function (currency: CurrencyCode) {
 }
 
 
+// ── Standing orders ──────────────────────────────────────────────────────────
+// The server keeps only the schedule and an opaque encrypted backup; payee and amount
+// never leave the device in the clear. All calls act on the caller's own orders.
+
+/** The push token the server sends this profile's pushes to (own profile only). */
+const getRegisteredDeviceToken = async function (): Promise<string | null> {
+    const profile = await fetchApi(MINIBITS_SERVER_API_HOST + '/profile', {
+        method: 'GET',
+        jwtAuthRequired: true,
+    }) as {deviceToken?: string | null}
+
+    return profile.deviceToken ?? null
+}
+
+/** Create or replace the schedule. Also reactivates an order stopped by failures; keeps pause and backup. */
+const putStandingOrder = async function (orderRef: string, schedule: StandingOrderSchedule) {
+    const body: Record<string, unknown> = {orderRef, interval: schedule.interval, startAt: schedule.startAt}
+    if (schedule.endAt) body.endAt = schedule.endAt
+    if (schedule.runs) body.runs = schedule.runs
+
+    return await fetchApi(MINIBITS_SERVER_API_HOST + '/standingOrder', {
+        method: 'PUT',
+        body,
+        jwtAuthRequired: true,
+    }) as ServerStandingOrder
+}
+
+/** The caller's orders, sorted by nextRunAt. */
+const getStandingOrders = async function () {
+    return await fetchApi(MINIBITS_SERVER_API_HOST + '/standingOrders', {
+        method: 'GET',
+        jwtAuthRequired: true,
+    }) as ServerStandingOrder[]
+}
+
+/** Safe to repeat: deleted is 0 when the order was already gone. */
+const deleteStandingOrder = async function (orderRef: string) {
+    return await fetchApi(MINIBITS_SERVER_API_HOST + `/standingOrder/${encodeURIComponent(orderRef)}`, {
+        method: 'DELETE',
+        jwtAuthRequired: true,
+    }) as {deleted: 0 | 1}
+}
+
+/** Set the backup, or remove it with null. Changes nothing else; 404 if the order does not exist. */
+const putStandingOrderBackup = async function (orderRef: string, encryptedOrder: string | null) {
+    return await fetchApi(MINIBITS_SERVER_API_HOST + `/standingOrder/${encodeURIComponent(orderRef)}/encryptedOrder`, {
+        method: 'PUT',
+        body: {encryptedOrder},
+        jwtAuthRequired: true,
+    }) as {orderRef: string, isBackedUp: boolean}
+}
+
+/** Pause or resume. Resuming schedules the next run after now; 404 if the order does not exist. */
+const putStandingOrderPaused = async function (orderRef: string, isPaused: boolean) {
+    return await fetchApi(MINIBITS_SERVER_API_HOST + `/standingOrder/${encodeURIComponent(orderRef)}/paused`, {
+        method: 'PUT',
+        body: {isPaused},
+        jwtAuthRequired: true,
+    }) as ServerStandingOrder
+}
+
+
 const fetchApi = async (url: string, options: MinibitsRequestOptions, timeout = 15000) => { //ms
     log.debug('[fetchApi] HTTP request', {url})
     
@@ -372,6 +435,9 @@ const fetchApi = async (url: string, options: MinibitsRequestOptions, timeout = 
     } else {
         headers = getPublicHeaders()
     }
+
+    // Fastify answers 400 to a JSON content type with an empty body (e.g. a DELETE)
+    if (!body) delete headers['Content-Type']
 
     const makeRequest = async (): Promise<Response> => {
         const promise = fetch(url, {...options, body, headers})
@@ -452,6 +518,12 @@ export const MinibitsClient = {
     checkDonationPaid,
     createClaim,    
     getExchangeRate,
+    getRegisteredDeviceToken,
+    putStandingOrder,
+    getStandingOrders,
+    deleteStandingOrder,
+    putStandingOrderBackup,
+    putStandingOrderPaused,
     getPublicHeaders,
     fetchApi,
 }

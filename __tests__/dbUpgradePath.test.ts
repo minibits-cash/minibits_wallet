@@ -180,6 +180,8 @@ describe('upgrading an existing database (the device path)', () => {
     expect(columns(db, 'onchain_mint_quotes')).toContain('counterIndex') // v31
     expect(columns(db, 'mints')).toContain('mintUrl') // v35
     expect(columns(db, 'mint_keysets')).toContain('keysetId') // v35
+    expect(columns(db, 'standing_orders')).toContain('paidCount') // v38
+    expect(columns(db, 'standing_order_runs')).toContain('dueAt') // v38
   })
 
   test('mint_counters is re-keyed onto keysetId alone', () => {

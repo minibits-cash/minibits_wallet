@@ -21,6 +21,7 @@ import {
 } from '../components'
 import AppError, { Err } from '../utils/AppError'
 import { Database, KeyChain, log } from '../services'
+import { StandingOrderService } from '../services/standingOrders/standingOrderService'
 import Clipboard from '@react-native-clipboard/clipboard'
 import { useStores } from '../models'
 import {MnemonicInput} from './Recovery/MnemonicInput'
@@ -453,6 +454,9 @@ export const ImportBackupScreen = observer(function ImportBackupScreen({ route }
           // Re-authenticate with new derived keys to get fresh JWT tokens
           await authStore.clearTokens()
           await authStore.enrollDevice(nostrKeys)
+
+          // Standing orders that came with the profile: restore those with a readable backup
+          await StandingOrderService.afterProfileMoved(mnemonic)
 
           if(!mintsStore.mintExists(MINIBITS_MINT_URL)) {
               await mintsStore.addMint(MINIBITS_MINT_URL)

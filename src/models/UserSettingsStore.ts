@@ -15,6 +15,7 @@ export type UserSettings = {
   isBatchClaimOn: boolean
   isReceiveOnlyFromContactsOn: boolean // allow receiving over Nostr from unknown contacts
   isMintAuditOn: boolean // share a mint's url with the public auditor to show its availability
+  isStandingOrderBackupOn: boolean // keep an encrypted copy of each standing order on the Minibits server
   isLoggerOn: boolean
   logLevel: LogLevel
 }
@@ -35,6 +36,9 @@ export const UserSettingsStoreModel = types
         // silently empty availability section would read as "not audited".
         // Optional with a default, so a pre-existing snapshot needs no migration.
         isMintAuditOn: types.optional(types.boolean, true),
+        // On by default: encrypted to the seed's key and padded to a fixed size. Optional with a
+        // default, so a pre-existing snapshot needs no migration.
+        isStandingOrderBackupOn: types.optional(types.boolean, true),
         isLoggerOn: types.optional(types.boolean, true),
         logLevel: types.optional(types.frozen<LogLevel>(), LogLevel.ERROR)
     })
@@ -84,6 +88,10 @@ export const UserSettingsStoreModel = types
         setIsMintAuditOn: (isMintAuditOn: boolean) => {
             self.isMintAuditOn = isMintAuditOn
             return isMintAuditOn
+        },
+        setIsStandingOrderBackupOn: (isOn: boolean) => {
+            self.isStandingOrderBackupOn = isOn
+            return isOn
         },
         setIsLoggerOn: (isLoggerOn: boolean) => {
             self.isLoggerOn = isLoggerOn            

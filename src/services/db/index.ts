@@ -102,6 +102,18 @@ import {
   deleteMessage,
   deleteMessages,
 } from './messagesRepo'
+import {
+  upsertStandingOrder,
+  getStandingOrders,
+  getStandingOrder,
+  deleteStandingOrder,
+  setStandingOrderBackupDirty,
+  claimStandingOrderRun,
+  reclaimFailedStandingOrderRun,
+  updateStandingOrderRun,
+  getStandingOrderRuns,
+  getUnfinishedStandingOrderRuns,
+} from './standingOrdersRepo'
 
 export type {TransactionSearchFilters, NwcTransactionQuery} from './transactionsRepo'
 export type {
@@ -199,4 +211,14 @@ export const Database = {
   markMessagesRead,
   deleteMessage,
   deleteMessages,
+  upsertStandingOrder,
+  getStandingOrders,
+  getStandingOrder,
+  deleteStandingOrder,
+  setStandingOrderBackupDirty,
+  claimStandingOrderRun,
+  reclaimFailedStandingOrderRun,
+  updateStandingOrderRun,
+  getStandingOrderRuns,
+  getUnfinishedStandingOrderRuns,
 }

@@ -21,6 +21,7 @@ import {
 } from '../components'
 import AppError, { Err } from '../utils/AppError'
 import { KeyChain, log } from '../services'
+import { StandingOrderService } from '../services/standingOrders/standingOrderService'
 import { useStores } from '../models'
 import { MintListItem } from './Mints/MintListItem'
 import { Mint } from '../models/Mint'
@@ -527,6 +528,9 @@ export const SeedRecoveryScreen = observer(function SeedRecoveryScreen({ route }
             // Re-authenticate with new derived keys to get fresh JWT tokens
             await authStore.clearTokens()
             await authStore.enrollDevice(nostrKeys)
+
+            // Standing orders that came with the profile: restore those with a readable backup
+            await StandingOrderService.afterProfileMoved(mnemonic)
 
             if(!mintsStore.mintExists(MINIBITS_MINT_URL)) {
                 await mintsStore.addMint(MINIBITS_MINT_URL)

@@ -46,6 +46,7 @@ import {
 } from '@env'
 import { IncomingParser } from '../services/incomingParser'
 import { NfcService } from '../services/nfcService'
+import { StandingOrderService } from '../services/standingOrders/standingOrderService'
 import useIsInternetReachable from '../utils/useIsInternetReachable'
 import { CurrencySign } from './Wallet/CurrencySign'
 import { CurrencyCode, MintUnit, MintUnitCurrencyPairs, convertToFromSats, getCurrency } from "../services/wallet/currency"
@@ -363,6 +364,9 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
                 } catch(e: any) {
                     if(isOnlineRef.current) handleError(e)
                 }
+
+                // Standing orders: sync with the server, settle open runs, pay missed pushes
+                StandingOrderService.onAppOpen()
 
                 // Refresh exchange rate after claim API call completes
                 if(userSettingsStore.exchangeCurrency) {

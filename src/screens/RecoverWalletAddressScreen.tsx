@@ -10,6 +10,7 @@ import { Icon, ListItem, Screen, Text, Card, Loading, ErrorModal, Button } from 
 import { useHeader } from '../utils/useHeader'
 import AppError, { Err } from '../utils/AppError'
 import { KeyChain, MinibitsClient, log } from '../services'
+import { StandingOrderService } from '../services/standingOrders/standingOrderService'
 import { useStores } from '../models'
 import { MnemonicInput } from './Recovery/MnemonicInput'
 import { MINIBITS_NIP05_DOMAIN } from '@env'
@@ -117,6 +118,9 @@ export const RecoverWalletAddressScreen = observer(function RecoverWalletAddress
         seedHashRef.current,
         seedKeys
       )
+
+      // Standing orders that came with the address are backed up to the provided seed
+      await StandingOrderService.afterProfileMoved(mnemonic)
 
       setStatusMessage(translate('recovery_completed'))
       await delay(1000)

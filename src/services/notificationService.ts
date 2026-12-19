@@ -35,6 +35,14 @@ export type NotifyNwcRequestData = {
   }
 }
 
+export type NotifyStandingOrderData = {
+  type: 'NotifyStandingOrderData',
+  data: {
+    orderRef: string,
+    dueAt: string,
+  }
+}
+
 let _nwcQueue: any = undefined
 
 // Tracks the active NWC foreground-service teardown loop so it can never run
@@ -99,19 +107,19 @@ const getNwcQueue = function () {
 }
 
 
-const addNwcQueueTask = function (taskId: TaskId, task: Promise<any> | any) {
+/** Resolves when the task is done. A background push handler must await it (see onBackgroundNotification). */
+const addNwcQueueTask = function (taskId: TaskId, task: Promise<any> | any): Promise<void> {
     const queue = getNwcQueue()
 
     log.info(`Adding new nwcQueue task ${taskId} to the queue`)
 
-    queue
+    return queue
     .addTask(
         task,
         taskId, _handleNwcQueueTaskStatusChange)
     .then((result: any) => {
         log.info(`nwcQueue task ${taskId} completed.`)
     })
-    
 }
 
 const _handleNwcQueueTaskStatusChange = (status: TaskStatus) => {
@@ -272,6 +280,16 @@ const onForegroundNotification = async function(remoteMessage: FirebaseMessaging
             return
         }
 
+        // Standing order payments share the NWC queue: no two payments select proofs at once
+        if(remoteData.type === 'NotifyStandingOrderData') {
+            const {orderRef, dueAt} = (remoteData as NotifyStandingOrderData).data
+            addNwcQueueTask(
+                `_standingOrderHandler-${orderRef}-${dueAt}`,
+                async () => await _standingOrderHandler(remoteData)
+            )
+            return
+        }
+
         throw new AppError(Err.VALIDATION_ERROR, 'Unknown remoteData.type', {remoteData})       
         
     } catch (e: any) {
@@ -301,6 +319,19 @@ const onBackgroundNotification = async function(remoteMessage: FirebaseMessaging
                 async () => await _nwcRequestHandler(remoteData)
             )           
             
+            return
+        }
+
+        // Standing order payments share the NWC queue: no two payments select proofs at once
+        // Awaited: on Android the headless task (and with it the process) ends when this handler
+        // resolves. Unlike NWC, a standing order run starts no foreground service, so returning
+        // early lets Android freeze the app mid-payment until the user opens it.
+        if(remoteData.type === 'NotifyStandingOrderData') {
+            const {orderRef, dueAt} = (remoteData as NotifyStandingOrderData).data
+            await addNwcQueueTask(
+                `_standingOrderHandler-${orderRef}-${dueAt}`,
+                async () => await _standingOrderHandler(remoteData)
+            )
             return
         }
 
@@ -350,6 +381,20 @@ const _nwcRequestHandler = async function(remoteData: NotifyNwcRequestData) {
     // the next window without their own push (faster than push round-trips).
     await createNwcListenerNotification()
 
+}
+
+const _standingOrderHandler = async function(remoteData: NotifyStandingOrderData) {
+    const {orderRef, dueAt} = remoteData.data
+    log.trace('[_standingOrderHandler] start', {orderRef, dueAt})
+
+    if(!rootStoreInstance.userSettingsStore.isOnboarded) {
+        // Same lean cold wake as NWC; the run loads proofs only when it pays
+        await setupRootStore(rootStoreInstance, { skipTokens: true, skipProofs: true })
+    }
+
+    // Lazy import: the runner pulls in the wallet operations graph
+    const {StandingOrderRunner} = await import('./standingOrders/standingOrderRunner')
+    await StandingOrderRunner.runPeriod(orderRef, dueAt)
 }
 
 const _getRemoteData = async function(remoteMessage: FirebaseMessagingTypes.RemoteMessage) {
@@ -635,5 +680,6 @@ export const NotificationService = {
     areNotificationsEnabled,
     getDisplayedNotifications,
     stopForegroundService,
-    closeNwcListener
+    closeNwcListener,
+    addNwcQueueTask,
 }

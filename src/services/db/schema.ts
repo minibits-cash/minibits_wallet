@@ -363,6 +363,49 @@ export const MESSAGES_COLUMNS = `
 
 export const MESSAGES_INDEX = `CREATE INDEX IF NOT EXISTS messages_contact_created ON messages (contactId, createdAt)`
 
+/**
+ * Standing orders: recurring payments to a lightning address, scheduled by the server
+ * and paid by the wallet on its push (see standingOrdersRepo). This table is the
+ * order's master copy; the server holds only the schedule and the encrypted backup.
+ *
+ * Times are ISO 8601 UTC strings, as the server sends them. `serverState` is the
+ * server's last view of the order as JSON. `paidCount` is stored rather than counted
+ * from runs because run history is not backed up: a restored order keeps its progress.
+ */
+export const STANDING_ORDERS_COLUMNS = `
+  orderRef TEXT PRIMARY KEY NOT NULL,
+  payee TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  unit TEXT NOT NULL,
+  memo TEXT,
+  interval TEXT NOT NULL,
+  startAt TEXT NOT NULL,
+  endAt TEXT,
+  runs INTEGER,
+  status TEXT NOT NULL,
+  paidCount INTEGER NOT NULL DEFAULT 0,
+  serverState TEXT,
+  backupDirty INTEGER NOT NULL DEFAULT 0,
+  createdAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL
+`
+
+/**
+ * One row per attempted (or missed) period of a standing order. The primary key is
+ * the once-per-period claim: inserting (orderRef, dueAt) succeeds exactly once, so a
+ * repeated push or a catch-up racing a push can never pay the same period twice.
+ */
+export const STANDING_ORDER_RUNS_COLUMNS = `
+  orderRef TEXT NOT NULL,
+  dueAt TEXT NOT NULL,
+  status TEXT NOT NULL,
+  paymentRequest TEXT,
+  transactionId INTEGER,
+  error TEXT,
+  updatedAt TEXT NOT NULL,
+  PRIMARY KEY (orderRef, dueAt)
+`
+
 /** Build a CREATE TABLE statement from a column block. */
 export const createTable = (
   name: string,
@@ -409,4 +452,7 @@ export const createSchemaQueries: SQLBatchTuple[] = [
   // Conversations with contacts (see messagesRepo).
   [createTable('messages', MESSAGES_COLUMNS)],
   [MESSAGES_INDEX],
+  // Standing orders and their per-period runs (see standingOrdersRepo).
+  [createTable('standing_orders', STANDING_ORDERS_COLUMNS)],
+  [createTable('standing_order_runs', STANDING_ORDER_RUNS_COLUMNS)],
 ]
