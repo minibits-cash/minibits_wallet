@@ -69,6 +69,14 @@ const selectMintBalance = (total: number): MintBalance | undefined => {
     return highest && (highest.balances.sat ?? 0) >= total ? highest : undefined
 }
 
+const feeReserveFor = (amount: number) => Math.max(MIN_LIGHTNING_FEE, (amount * LIGHTNING_FEE_PERCENT) / 100)
+
+/**
+ * Whether a mint holds enough to pay this amount with its fee reserve, as runPeriod checks
+ * it. Reads the proofs store, so an observer re-renders when balances change.
+ */
+const canPay = (amount: number): boolean => !!selectMintBalance(amount + feeReserveFor(amount))
+
 /** Wait for the in-flight payment of transactionId to settle, or give up after the wait. */
 const waitForMelt = (transactionId: number) =>
     new Promise<void>(resolve => {
@@ -125,8 +133,7 @@ const pay = async (order: StandingOrder, dueAt: string) => {
 
         // 2. A mint that can pay it.
         await rootStoreInstance.proofsStore.ensureProofsLoaded()
-        const feeReserve = Math.max(MIN_LIGHTNING_FEE, (order.amount * LIGHTNING_FEE_PERCENT) / 100)
-        const mintBalance = selectMintBalance(order.amount + feeReserve)
+        const mintBalance = selectMintBalance(order.amount + feeReserveFor(order.amount))
         if (!mintBalance) throw runError(translate('standingOrders_errorBalance'))
 
         const meltQuote: MeltQuoteBolt11Response = await rootStoreInstance.walletStore.createLightningMeltQuote(
@@ -332,6 +339,7 @@ const skipDuePeriods = (order: StandingOrder) => {
 EventEmitter.on('ev_asyncMeltResult', () => resolveUnfinishedRuns(true))
 
 export const StandingOrderRunner = {
+    canPay,
     runPeriod,
     retry,
     resolveUnfinishedRuns,

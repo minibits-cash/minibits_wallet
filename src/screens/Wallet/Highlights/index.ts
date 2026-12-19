@@ -1,0 +1,1 @@
+export {WalletHighlights} from './WalletHighlights'

@@ -8,6 +8,10 @@
 jest.mock('../src/services/logService', () => ({
   log: {debug: jest.fn(), error: jest.fn(), info: jest.fn(), trace: jest.fn(), warn: jest.fn()},
 }))
+// eventEmitter imports the services barrel, which reaches the screens
+jest.mock('../src/services', () => ({
+  log: {debug: jest.fn(), error: jest.fn(), info: jest.fn(), trace: jest.fn(), warn: jest.fn()},
+}))
 jest.mock('../src/services/standingOrders/standingOrderRunner', () => ({
   StandingOrderRunner: {skipDuePeriods: jest.fn(), retry: jest.fn(), resolveUnfinishedRuns: jest.fn(), catchUp: jest.fn()},
 }))

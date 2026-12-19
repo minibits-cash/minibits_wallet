@@ -62,6 +62,9 @@ export type WalletEvents = {
 
     // Emitted by standingOrderService whenever a run of an order changes state.
     ev_standingOrderRun: {orderRef: string}
+
+    // Emitted by standingOrderService after a sync with the server, which may change orders.
+    ev_standingOrdersSynced: void
 }
 
 declare module '../../utils/eventEmitter' {

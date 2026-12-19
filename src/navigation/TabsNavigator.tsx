@@ -63,6 +63,9 @@ const WalletStack = createNativeStackNavigator({
     Topup: TopupScreen,
     Swap: SwapScreen,
     CashuPaymentRequest: CashuPaymentRequestScreen,
+    // Also here so an upcoming payment card on the wallet screen returns to the wallet
+    StandingOrderDetail: StandingOrderDetailScreen,
+    StandingOrderEdit: StandingOrderEditScreen,
     //POS: POSScreen,
   }
 })

@@ -1,6 +1,7 @@
 import messaging from '@react-native-firebase/messaging'
 import {rootStoreInstance} from '../../models'
 import {generateId} from '../../utils/generateId'
+import EventEmitter from '../../utils/eventEmitter'
 import AppError, {Err} from '../../utils/AppError'
 import {Database} from '../db'
 import {KeyChain, NostrKeyPair} from '../keyChain'
@@ -228,6 +229,8 @@ const sync = async () => {
             log.warn('[StandingOrderService.sync] Could not sync order', {orderRef: order.orderRef, message: e.message})
         }
     }
+
+    EventEmitter.emit('ev_standingOrdersSynced', undefined)
 }
 
 /**

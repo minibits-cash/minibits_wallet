@@ -51,6 +51,7 @@ import useIsInternetReachable from '../utils/useIsInternetReachable'
 import { CurrencySign } from './Wallet/CurrencySign'
 import { CurrencyCode, MintUnit, MintUnitCurrencyPairs, convertToFromSats, getCurrency } from "../services/wallet/currency"
 import { CurrencyAmount } from './Wallet/CurrencyAmount'
+import { WalletHighlights } from './Wallet/Highlights'
 import { LeftProfileHeader } from './ContactsScreen'
 import { getUnixTime } from 'date-fns/getUnixTime'
 import FastImage from 'react-native-fast-image'
@@ -112,7 +113,8 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
     // content (header balance block + transactions card) without clipping it.
     const [tabSceneHeight, setTabSceneHeight] = useState(0)
     const [tabBarHeight, setTabBarHeight] = useState(0)
-    const [nwcBandHeight, setNwcBandHeight] = useState(0)
+    // Whether the highlights band below shows any card; the transactions list then gives up a row.
+    const [isHighlightsVisible, setIsHighlightsVisible] = useState(__DEV__)
     
     useEffect(() => {
       if (isInternetReachable !== null) {
@@ -598,15 +600,7 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
     const screenBg = useThemeColor('background')
     const mainButtonIcon = useThemeColor('mainButtonIcon')
     const mainButtonColor = useThemeColor('card')
-    const label = useThemeColor('textDim')
     const headerTitleColor = useThemeColor('headerTitle')
-
-    const isNwcVisible = nwcStore.all.some(c => c.remainingDailyLimit !== c.dailyLimit)
-    const nwcCardsData = nwcStore.all.filter(c => c.remainingDailyLimit !== c.dailyLimit)
-    // True whenever the band below the transactions card renders an NWC card
-    // (in dev the preview stub always does), so the transactions list gives up
-    // a row to leave the band enough vertical space.
-    const isNwcBandVisible = __DEV__ || isNwcVisible
 
     const renderUnitTabs = function ({ route }: { route: { key: string } }) {
         const unitMints = groupedMints.find((mintUnit) => mintUnit.unit === route.key)
@@ -616,8 +610,8 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
             log.trace('[renderUnitTabs]', {unitBalance})
 
             if(unitBalance) {
-                // Drop the oldest row while NWC card(s) occupy the band below.
-                const recentTransactions = isNwcBandVisible
+                // Drop the oldest row while highlight cards occupy the band below.
+                const recentTransactions = isHighlightsVisible
                     ? transactionsStore.getRecentByUnit(unitMints.unit).slice(0, 2)
                     : transactionsStore.getRecentByUnit(unitMints.unit)
 
@@ -759,39 +753,12 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
         return undefined
     }
 
-    // When the leftover band (measured) can't fit a full-height NWC card plus its
-    // gaps, fall back to a compact card: the blank space between the "spent today"
-    // label and the amount is collapsed and the card padding is tightened, so the
-    // card shrinks to fit instead of overflowing up into the transactions card's
-    // shadow. The label and amount themselves are kept intact.
-    const nwcAvailableHeight = nwcBandHeight - NWC_BAND_TOP_GAP - NWC_BAND_BOTTOM_GAP
-    const isNwcCompact = nwcBandHeight > 0 && nwcAvailableHeight < NWC_CARD_FULL_HEIGHT
-
-    const renderNwcCard = (name: string, spentAmount: number) => (
-        <Card
-            HeadingComponent={<Text text={name} size='xs'/>}
-            ContentComponent={
-                <>
-                <Text tx='walletScreen_spentToday' size='xxs' preset='formHelper' style={{color: label, overflow: 'hidden'}}/>
-                <CurrencyAmount
-                    amount={spentAmount}
-                    currencyCode={CurrencyCode.SAT}
-                    containerStyle={{marginLeft: -spacing.tiny, marginTop: isNwcCompact ? spacing.tiny : spacing.small}}
-                    size='medium'
-                />
-                </>
-            }
-            //style={isNwcCompact ? [$nwcCard, $nwcCardCompact] : $nwcCard}
-            style={$nwcCardCompact}
-        />
-    )
-
     // Size the TabView to the measured tab bar + active scene content so it hugs
     // the transactions card (the tab bar's negative top margin overlaps the
     // header by spacing.small). CARD_SHADOW_ALLOWANCE keeps the pager tall enough
     // below the card for its drop shadow to fully fade instead of being clipped
     // into a hard line. Falls back to a generous height until measured, which
-    // never clips. All space beyond this goes to the centered NWC band.
+    // never clips. All space beyond this goes to the highlights band.
     const tabViewHeight = tabSceneHeight > 0 && tabBarHeight > 0
         ? tabSceneHeight + tabBarHeight - spacing.small + CARD_SHADOW_ALLOWANCE
         : spacing.screenHeight * 0.5
@@ -846,37 +813,8 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
                 </View>
                 
             )}
-            {/* Flexible band between the transactions card and the bottom buttons.
-                It absorbs all leftover vertical space and keeps the NWC card(s)
-                vertically centered, so the gap above (to the card) and below
-                (to the Scan button) stays even. The TabView no longer grows into
-                this space, so the transactions card is never clipped. */}
-            <View
-                style={$middleContainer}
-                onLayout={(e) => {
-                    const h = e.nativeEvent.layout.height
-                    setNwcBandHeight(prev => (Math.abs(prev - h) > 1 ? h : prev))
-                }}
-            >
-                {/* Stub to preview the NWC card UI in the simulator (NWC unavailable there). */}
-                {__DEV__ && (
-                    <View style={$nwcContainer}>
-                        {renderNwcCard('Wisp', 100)}
-                    </View>
-                )}
-                {isNwcVisible && (
-                    <View style={$nwcContainer}>
-                        <FlatList
-                            data={nwcCardsData}
-                            horizontal={true}
-                            showsHorizontalScrollIndicator={false}
-                            renderItem={({item, index}) => (
-                                renderNwcCard(item.name, item.dailyLimit - item.remainingDailyLimit)
-                            )}
-                        />
-                    </View>
-                )}
-            </View>
+            {/* Fills the space between the transactions card and the buttons */}
+            <WalletHighlights onVisibleChange={setIsHighlightsVisible} />
             <View style={[$bottomContainer]}>                               
                 <View style={$buttonContainer}>
                     <Button
@@ -1369,49 +1307,6 @@ const $tabView: ViewStyle = {
     // borderColor: 'red',
     marginBottom: 0,
     paddingBottom: 0,
-}
-
-// Flexible band that takes the space left between the TabView and the buttons.
-// The top gap must clear the transactions card's drop shadow (offset 10 +
-// radius 8 ≈ 18px), otherwise on shorter/wider screens the NWC card gets pushed
-// up under the shadow. The bottom gap keeps the card off the Scan button.
-const NWC_BAND_TOP_GAP = 0
-const NWC_BAND_BOTTOM_GAP = spacing.small
-
-const $middleContainer: ViewStyle = {
-    flex: 1,
-    //justifyContent: 'flex-start',
-    //paddingTop: NWC_BAND_TOP_GAP,
-    paddingBottom: NWC_BAND_BOTTOM_GAP,
-    //borderWidth: 1,
-}
-
-const $nwcContainer: ViewStyle = {
-    flexShrink: 1,
-    paddingHorizontal: spacing.extraSmall,
-    //borderWidth: 1,
-    //borderColor: 'red',
-}
-
-const $nwcCard: ViewStyle = {
-    paddingTop: spacing.extraSmall,
-    width: spacing.screenWidth * 0.28,
-    marginRight: spacing.small,
-    //marginBottom: 0,
-}
-
-// Approx. natural height of a full NWC card (heading + label + gap + amount +
-// padding). Below this available height the band switches to the compact card.
-const NWC_CARD_FULL_HEIGHT = verticalScale(84)
-
-// Compact NWC card: tighter vertical padding and a lower minHeight floor so the
-// card can shrink when the band is squeezed on shorter/wider screens. Combined
-// with the collapsed label→amount gap in renderNwcCard.
-const $nwcCardCompact: ViewStyle = {
-    width: spacing.screenWidth * 0.28,
-    marginRight: spacing.small,
-    minHeight: verticalScale(48),
-    paddingTop: spacing.extraSmall,
 }
 
 const $bottomContainer: ViewStyle = {
