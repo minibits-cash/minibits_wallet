@@ -176,6 +176,8 @@ export const ScanScreen = function ScanScreen({ route }: Props) {
             case 'AddContact':
                 // the contact search works out what it is
                 return navigation.dispatch(StackActions.popTo('AddContact', {scanned: incoming}))
+            case 'StandingOrderEdit':
+                return navigation.dispatch(StackActions.popTo('StandingOrderEdit', {scanned: incoming}))
             case 'Send':     
                 try {               
                     const pubkey = IncomingParser.findAndExtract(incoming, IncomingDataType.NPUB_OR_HEX) // throws

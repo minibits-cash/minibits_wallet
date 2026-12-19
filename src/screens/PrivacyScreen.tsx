@@ -20,6 +20,7 @@ import {
   AnimatedHeader,
 } from '../components'
 import {useStores} from '../models'
+import {StandingOrderService} from '../services/standingOrders/standingOrderService'
 import AppError from '../utils/AppError'
 import { KeyChain, log } from '../services'
 import { resetOwnProfile } from '../utils/resetOwnProfile'
@@ -339,6 +340,31 @@ export const PrivacyScreen = observer(function PrivacyScreen({ route }: Props) {
                         style={$item}
                     />
                 </>
+                }
+            />
+            <Card
+                style={[$card, {marginTop: spacing.medium}]}
+                ContentComponent={
+                    <ListItem
+                        tx="privacyScreen_standingOrderBackup"
+                        subTx="privacyScreen_standingOrderBackupDescription"
+                        leftIcon={'faRepeat'}
+                        leftIconColor={
+                            userSettingsStore.isStandingOrderBackupOn
+                            ? colors.palette.iconViolet300
+                            : iconColor as string
+                        }
+                        leftIconInverse={true}
+                        RightComponent={
+                        <View style={$rightContainer}>
+                            <Switch
+                                onValueChange={isOn => StandingOrderService.setBackupEnabled(isOn).catch(handleError)}
+                                value={userSettingsStore.isStandingOrderBackupOn}
+                            />
+                        </View>
+                        }
+                        style={$item}
+                    />
                 }
             />
             <Card

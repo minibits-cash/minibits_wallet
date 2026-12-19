@@ -1,6 +1,6 @@
 import React, { useState } from "react"
 import { TextStyle, TouchableOpacity, ViewStyle } from "react-native"
-import { Header, Text, SEGMENTED_PILL_COLOR, SEGMENTED_PILL_RADIUS } from "../../components"
+import { Header, IconTypes, Text, SEGMENTED_PILL_COLOR, SEGMENTED_PILL_RADIUS } from "../../components"
 import { spacing, useThemeColor } from "../../theme"
 import { Mint } from "../../models/Mint"
 import { MintUnit } from "../../services/wallet/currency"
@@ -19,10 +19,13 @@ export const MintHeader = observer(function(props: {
     backgroundColor?: string
     textColor?: string
     leftIconColor?: string
+    /** Shown when there is no mint block on the right. */
+    rightIcon?: IconTypes
+    onRightPress?: () => void
 }
 ) {
     const navigation = useNavigation()
-    const {mint, unit, hideBalance, onBackPress, backgroundColor, textColor, leftIconColor} = props
+    const {mint, unit, hideBalance, onBackPress, backgroundColor, textColor, leftIconColor, rightIcon, onRightPress} = props
     const [isBalanceHidden, setIsBalanceHidden] = useState(false)
 
     const tabWidth = moderateScale(80)
@@ -54,6 +57,8 @@ export const MintHeader = observer(function(props: {
                 />
             }
             leftIcon='faArrowLeft'
+            rightIcon={rightIcon}
+            onRightPress={onRightPress}
             onLeftPress={() => {
                 onBackPress ? onBackPress() : navigation.goBack()
             }}

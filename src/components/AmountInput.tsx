@@ -29,6 +29,8 @@ interface AmountInputProps {
   onChangeText: (text: string) => void
   unit?: MintUnit
   onEndEditing?: () => void
+  /** The keyboard's "done" only, unlike onEndEditing, which also fires when focus just moves away. */
+  onSubmitEditing?: () => void
   editable?: boolean
   selectTextOnFocus?: boolean
   onFocus?: () => void

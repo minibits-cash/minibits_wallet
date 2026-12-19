@@ -41,6 +41,9 @@ import {
   CashuPaymentRequestScreen,
   RecoveryOptionsScreen,
   SeedRecoveryOptionsScreen,
+  StandingOrdersScreen,
+  StandingOrderEditScreen,
+  StandingOrderDetailScreen,
   //POSScreen
 } from "../screens"
 // @ts-ignore
@@ -102,7 +105,10 @@ const ContactsStack = createNativeStackNavigator({
     Conversation: ConversationScreen,
     AddContact: AddContactScreen,
     Scan: ScanScreen,
-    WalletName: WalletNameScreen,    
+    WalletName: WalletNameScreen,
+    // Also here so the contact sheet's "Set up standing order" returns to the contact
+    StandingOrderEdit: StandingOrderEditScreen,
+    StandingOrderDetail: StandingOrderDetailScreen,
   }
 })
 
@@ -134,7 +140,12 @@ const SettingsStack = createNativeStackNavigator({
     Developer: DeveloperScreen,
     Relays: RelaysScreen,
     Nwc: NwcScreen,
-    SeedRecoveryOptions: SeedRecoveryOptionsScreen,  
+    SeedRecoveryOptions: SeedRecoveryOptionsScreen,
+    StandingOrders: StandingOrdersScreen,
+    StandingOrderEdit: StandingOrderEditScreen,
+    StandingOrderDetail: StandingOrderDetailScreen,
+    // so the standing order payee step can scan and return to itself
+    Scan: ScanScreen,
   }
 })
 

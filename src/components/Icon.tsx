@@ -49,6 +49,9 @@ import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck'
 import { faArrowTurnUp } from '@fortawesome/free-solid-svg-icons/faArrowTurnUp'
 import { faArrowTurnDown } from '@fortawesome/free-solid-svg-icons/faArrowTurnDown'
 import { faPencil } from '@fortawesome/free-solid-svg-icons/faPencil'
+import { faPause } from '@fortawesome/free-solid-svg-icons/faPause'
+import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay'
+import { faTrashCan } from '@fortawesome/free-solid-svg-icons/faTrashCan'
 import { faScissors } from '@fortawesome/free-solid-svg-icons/faScissors'
 import { faPalette } from '@fortawesome/free-solid-svg-icons/faPalette'
 import { faGlasses } from '@fortawesome/free-solid-svg-icons/faGlasses'
@@ -117,6 +120,9 @@ import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft'
 import { faArrowRightArrowLeft } from "@fortawesome/free-solid-svg-icons"
 import { faWifi } from "@fortawesome/free-solid-svg-icons"
 import { faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons/faMagnifyingGlass"
+import { faRepeat } from "@fortawesome/free-solid-svg-icons/faRepeat"
+import { faChevronRight } from "@fortawesome/free-solid-svg-icons/faChevronRight"
+import { faCalendarDays } from "@fortawesome/free-solid-svg-icons/faCalendarDays"
 
 
 
@@ -124,7 +130,7 @@ export type IconTypes = keyof typeof iconRegistry
 
 // TODO remove need for manual iconregistry? 
 // would be best to just import all of them, i guess, or figure out something smart
-export const iconRegistry = { faWifi, faNfcSymbol, faAddressCard, faAddressBook, faWallet, faQrcode, faClipboard, faSliders, faCoins, faEllipsisVertical, faEllipsis, faArrowUp, faArrowDown, faArrowLeft, faArrowRight, faXmark, faInfoCircle, faBug, faCheckCircle, faCheck, faArrowTurnUp, faArrowTurnDown, faPencil, faTags, faShareFromSquare, faRotate, faCode, faBan, faCircle, faPaperPlane, faBolt, faArrowUpFromBracket, faArrowRightToBracket, faPlus, faShieldHalved, faCloudArrowUp, faPaintbrush, faCopy, faBurst, faUserShield, faLock, faLockOpen, faTriangleExclamation, faDownload, faUpload, faRecycle, faListUl, faExpand, faFingerprint, faWandMagicSparkles, faCircleUser, faComment, faKey, faCircleNodes, faBullseye, faEyeSlash, faUpRightFromSquare, faShareNodes, faPaste, faKeyboard, faMoneyBill1, faGears, faTag, faBank, faChevronDown, faChevronUp, faCircleExclamation, faCircleQuestion, faEnvelope, faTwitter, faTelegramPlane, faDiscord, faGithub, faReddit, faCircleArrowUp, faCircleArrowDown, faGlobe, faCubes, faClock, faArrowRotateLeft, faHeartPulse, faSeedling, faChevronLeft, faArrowRightArrowLeft, faMagnifyingGlass, faBitcoin, faScissors, faPalette, faGlasses, faEye, faFaceSmile, faMask, faEyeDropper, faShirt, faFillDrip, faDice }
+export const iconRegistry = { faWifi, faNfcSymbol, faAddressCard, faAddressBook, faWallet, faQrcode, faClipboard, faSliders, faCoins, faEllipsisVertical, faEllipsis, faArrowUp, faArrowDown, faArrowLeft, faArrowRight, faXmark, faInfoCircle, faBug, faCheckCircle, faCheck, faArrowTurnUp, faArrowTurnDown, faPencil, faTags, faShareFromSquare, faRotate, faCode, faBan, faCircle, faPaperPlane, faBolt, faArrowUpFromBracket, faArrowRightToBracket, faPlus, faShieldHalved, faCloudArrowUp, faPaintbrush, faCopy, faBurst, faUserShield, faLock, faLockOpen, faTriangleExclamation, faDownload, faUpload, faRecycle, faListUl, faExpand, faFingerprint, faWandMagicSparkles, faCircleUser, faComment, faKey, faCircleNodes, faBullseye, faEyeSlash, faUpRightFromSquare, faShareNodes, faPaste, faKeyboard, faMoneyBill1, faGears, faTag, faBank, faChevronDown, faChevronUp, faCircleExclamation, faCircleQuestion, faEnvelope, faTwitter, faTelegramPlane, faDiscord, faGithub, faReddit, faCircleArrowUp, faCircleArrowDown, faGlobe, faCubes, faClock, faArrowRotateLeft, faHeartPulse, faSeedling, faChevronLeft, faArrowRightArrowLeft, faMagnifyingGlass, faRepeat, faCalendarDays, faChevronRight, faPause, faPlay, faTrashCan, faBitcoin, faScissors, faPalette, faGlasses, faEye, faFaceSmile, faMask, faEyeDropper, faShirt, faFillDrip, faDice }
 
 
 interface IconProps extends TouchableOpacityProps {

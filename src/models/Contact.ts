@@ -96,6 +96,14 @@ export const isNostrContact = (c?: Contact): boolean =>
 export const getContactName = (c: Contact): string =>
     c.display_name || c.name || c.nip05 || c.lud16 || c.npub?.slice(0, 16) || ''
 
+/** Search over the names and addresses a user may type. */
+export const matchesContactQuery = function (contact: Contact, query: string) {
+    const q = query.trim().toLowerCase()
+    if (!q) return true
+    return [contact.noteToSelf, getContactName(contact), contact.name, contact.nip05, contact.lud16]
+        .some(v => v?.toLowerCase().includes(q))
+}
+
 /** The address shown under the name. */
 export const getContactAddress = (c: Contact): string | undefined =>
     c.nip05 || c.lud16 || c.npub

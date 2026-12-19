@@ -1,4 +1,5 @@
 import {observer} from 'mobx-react-lite'
+import {useNavigation} from '@react-navigation/native'
 import React, {useEffect, useState} from 'react'
 import {ScrollView, Share, TextInput, TextStyle, View, ViewStyle} from 'react-native'
 import Clipboard from '@react-native-clipboard/clipboard'
@@ -7,6 +8,7 @@ import {useStores} from '../../models'
 import {Contact, getContactAddress, getContactName, isNostrContact} from '../../models/Contact'
 import {MINIBITS_NIP05_DOMAIN} from '@env'
 import {NostrClient} from '../../services/nostrService'
+import {PushStatus, StandingOrderService} from '../../services/standingOrders/standingOrderService'
 import {log} from '../../services/logService'
 import {colors, spacing, useThemeColor} from '../../theme'
 import {translate} from '../../i18n'
@@ -25,6 +27,7 @@ export const ContactProfileModal = observer(function (props: {
 }) {
     const {contact, isVisible, onClose} = props
     const {contactsStore, relaysStore} = useStores()
+    const navigation = useNavigation()
     const isInternetReachable = useIsInternetReachable()
 
     const [note, setNote] = useState(contact.noteToSelf || '')
@@ -60,6 +63,12 @@ export const ContactProfileModal = observer(function (props: {
             log.warn('[ContactProfileModal] Could not refresh the profile', {message: e.message})
         }
     }
+
+    // Standing orders need push messages; without them the action is not offered.
+    const [canSetUpOrder, setCanSetUpOrder] = useState(false)
+    useEffect(() => {
+        if (isVisible) StandingOrderService.getPushStatus().then(s => setCanSetUpOrder(s !== PushStatus.UNAVAILABLE))
+    }, [isVisible])
 
     useEffect(() => {
         if (isVisible && isInternetReachable && syncStatus === 'unknown') {
@@ -114,7 +123,7 @@ export const ContactProfileModal = observer(function (props: {
                             )}
                         </View>
                         <Text preset='subheading' text={getContactName(contact)} style={{marginTop: spacing.small}} />
-                        {address && <Text size='xs' style={{color: textDim}} text={address} />}
+                        {address && <Text size='xs' selectable style={{color: textDim}} text={address} />}
                         {!!contact.about && (
                             <ScrollView style={$about} nestedScrollEnabled>
                                 <Text size='xs' style={{color: textDim, textAlign: 'center'}} text={contact.about} />
@@ -145,6 +154,19 @@ export const ContactProfileModal = observer(function (props: {
                             bottomSeparator
                         />
                     )}
+                    {contact.lud16 && canSetUpOrder && (
+                        <ListItem
+                            tx='standingOrders_setUp'
+                            subTx='standingOrders_setUpDesc'
+                            leftIcon='faRepeat'
+                            onPress={() => {
+                                onClose()
+                                // @ts-ignore
+                                navigation.navigate('StandingOrderEdit', {payee: contact.lud16})
+                            }}
+                            bottomSeparator
+                        />
+                    )}
                     {isNostrContact(contact) && (
                         <ListItem
                             tx='copyContactPublicKey'
@@ -155,7 +177,7 @@ export const ContactProfileModal = observer(function (props: {
                             bottomSeparator
                         />
                     )}
-                    {address && (
+                    {/*address && (
                         <ListItem
                             tx='share_contactAddress'
                             subText={address}
@@ -163,7 +185,7 @@ export const ContactProfileModal = observer(function (props: {
                             onPress={() => Share.share({message: address}).catch(() => {})}
                             bottomSeparator
                         />
-                    )}
+                    )*/}
                     {contact.nip05 && (
                         <ListItem
                             tx='checkAndSync'

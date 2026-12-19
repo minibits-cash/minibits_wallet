@@ -9,6 +9,8 @@ import notifee, { AuthorizationStatus } from '@notifee/react-native'
 import { HotUpdater } from '@hot-updater/react-native'
 import {ThemeCode, Themes, colors, spacing, typography, useThemeColor} from '../theme'
 import { changeIcon } from 'react-native-change-icon'
+import {StandingOrderService} from '../services/standingOrders/standingOrderService'
+import {StandingOrderStatus} from '../services/standingOrders/types'
 import {ListItem, Screen, Text, Card, NwcIcon, Button, BottomModal, InfoModal, Icon, Header, AnimatedHeader} from '../components'
 import {useStores} from '../models'
 import {translate} from '../i18n'
@@ -207,6 +209,11 @@ export const SettingsScreen = observer(function SettingsScreen({ route }: Props)
       })
   }
 
+  const gotoStandingOrders = function() {
+    // @ts-ignore
+    navigation.navigate('StandingOrders')
+  }
+
   const gotoNwc = function() {
     // @ts-ignore
     navigation.navigate('Nwc')
@@ -318,6 +325,25 @@ export const SettingsScreen = observer(function SettingsScreen({ route }: Props)
                     style={$item}
                     bottomSeparator={true}
                     onPress={gotoMints}
+                />
+                <ListItem
+                    tx='settingsScreen_standingOrdersTitle'
+                    leftIcon='faRepeat'
+                    leftIconColor={colors.palette.iconViolet300}
+                    leftIconInverse={true}
+                    RightComponent={
+                        <View style={$rightContainer}>
+                        <Text
+                            style={$itemRight}
+                            text={translate('settingsScreen_standingOrdersSubtext', {
+                              count: StandingOrderService.list().filter(o => o.status === StandingOrderStatus.ACTIVE).length,
+                            })}
+                        />
+                        </View>
+                    }
+                    style={$item}
+                    bottomSeparator={true}
+                    onPress={gotoStandingOrders}
                 />
                 <ListItem
                     tx='settingsScreen_exchangeCurrency'

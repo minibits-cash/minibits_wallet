@@ -6,7 +6,7 @@ import {colors, spacing, typography, useThemeColor} from '../theme'
 import {Button, Card, ErrorModal, Header, Icon, ListItem, Loading, Screen, Text} from '../components'
 import {HEADER_HEIGHT} from '../components/Header'
 import {useStores} from '../models'
-import {Contact, getContactAddress, getContactName, isNostrContact} from '../models/Contact'
+import {Contact, getContactAddress, getContactName, isNostrContact, matchesContactQuery} from '../models/Contact'
 import {log} from '../services/logService'
 import {NostrClient} from '../services'
 import {getImageSource} from '../utils/utils'
@@ -43,13 +43,6 @@ const canServe = function (contact: Contact, paymentOption?: ContactPickerOption
         default:
             return true
     }
-}
-
-const matchesQuery = function (contact: Contact, query: string) {
-    const q = query.trim().toLowerCase()
-    if (!q) return true
-    return [contact.noteToSelf, getContactName(contact), contact.name, contact.nip05, contact.lud16]
-        .some(v => v?.toLowerCase().includes(q))
 }
 
 export const ContactsScreen = observer(function ({ route }: Props) {
@@ -158,7 +151,7 @@ export const ContactsScreen = observer(function ({ route }: Props) {
     }
 
     const contacts = contactsStore.sorted.filter(c =>
-        canServe(c, paymentOption) && matchesQuery(c, query),
+        canServe(c, paymentOption) && matchesContactQuery(c, query),
     )
     const requests = isPicker || query ? [] : contactsStore.requests
     const pickerHint = paymentOption === SendOption.SEND_TOKEN
