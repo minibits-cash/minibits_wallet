@@ -134,38 +134,55 @@ export const TASK_QUEUE_CHANNEL_NAME = 'Minibits tasks'
 export const TEST_CHANNEL_ID = 'testDefault'
 export const TEST_CHANNEL_NAME = 'Minibits test tasks'
 
-const initNotifications = async () => {
-    let enabled = await areNotificationsEnabled()
-    log.debug(`[initNotifications] Push notifications are ${enabled ? 'enabled' : 'disabled'}.`)
+// The device token is registered whatever the notification permission: data pushes (NWC
+// requests, standing orders) reach the app without it. The permission only governs showing
+// visible notifications.
+/**
+ * Get the FCM token and register it on the wallet profile if it changed. Never throws:
+ * returns null when there is no token, e.g. on an iOS simulator without an APNS token
+ * (FCM refuses to issue one then) or on Android without Google Play services.
+ */
+const refreshDeviceToken = async (): Promise<string | null> => {
+    try {
+        await messaging().registerDeviceForRemoteMessages()
 
-    if(!enabled) return    
-
-    await messaging().registerDeviceForRemoteMessages()
-
-    if (Platform.OS === 'ios') {
-        let apnsToken = await messaging().getAPNSToken()
-        let retries = 0
-        while (!apnsToken && retries < 5) {
-            await delay(1000)
-            apnsToken = await messaging().getAPNSToken()
-            retries++
+        if (Platform.OS === 'ios') {
+            let apnsToken = await messaging().getAPNSToken()
+            let retries = 0
+            while (!apnsToken && retries < 5) {
+                await delay(1000)
+                apnsToken = await messaging().getAPNSToken()
+                retries++
+            }
+            log.trace(`[refreshDeviceToken] APNS token: ${apnsToken}`)
+            if (!apnsToken) {
+                log.warn('[refreshDeviceToken] No APNS token available (simulator?), skipping FCM token fetch.')
+                return null
+            }
         }
-        log.trace(`[initNotifications] APNS token: ${apnsToken}`)
-        if (!apnsToken) {
-            log.warn('[initNotifications] No APNS token available (simulator?), skipping FCM token fetch.')
-            return
+
+        const deviceToken = await messaging().getToken()
+        log.trace(`[refreshDeviceToken] Device token: ${deviceToken}`)
+
+        const {walletProfileStore} = rootStoreInstance
+        if (deviceToken && deviceToken !== walletProfileStore.device) {
+            // if device token changed, update the server
+            await walletProfileStore.setDevice(deviceToken)
         }
+        return deviceToken || null
+    } catch (e: any) {
+        log.warn('[refreshDeviceToken] Could not get the device token', {message: e.message})
+        return null
     }
+}
 
-    const deviceToken = await messaging().getToken()
-    log.trace(`[initNotifications] Device token: ${deviceToken}`)
-    
+const initNotifications = async () => {
+    const enabled = await areNotificationsEnabled()
+    log.debug(`[initNotifications] Visible notifications are ${enabled ? 'enabled' : 'disabled'}.`)
+
+    await refreshDeviceToken()
+
     const {walletProfileStore} = rootStoreInstance
-    if(deviceToken && deviceToken !== walletProfileStore.device) {
-        // if device token changed, update the server        
-        await walletProfileStore.setDevice(deviceToken)        
-    }    
-
     messaging().onTokenRefresh(token => {
         if(token !== walletProfileStore.device) {
             walletProfileStore.setDevice(token)
@@ -609,6 +626,7 @@ const cancelNotification = async function (id: string): Promise<void> {
 
 export const NotificationService = {
     initNotifications,
+    refreshDeviceToken,
     createTaskNotification,
     createNwcListenerNotification,
     createLocalNotification,

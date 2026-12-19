@@ -6,7 +6,6 @@ import Animated, {
 } from 'react-native-reanimated'
 import {useTabBarInset, useTabBarScrollHandler} from '../navigation/tabBarVisibility'
 import notifee, { AuthorizationStatus } from '@notifee/react-native'
-import messaging from '@react-native-firebase/messaging'
 import { HotUpdater } from '@hot-updater/react-native'
 import {ThemeCode, Themes, colors, spacing, typography, useThemeColor} from '../theme'
 import { changeIcon } from 'react-native-change-icon'
@@ -106,13 +105,10 @@ export const SettingsScreen = observer(function SettingsScreen({ route }: Props)
               const enabled = await NotificationService.areNotificationsEnabled()
               setAreNotificationsEnabled(enabled)
 
-              if(enabled && !walletProfileStore.device) {
-                await messaging().registerDeviceForRemoteMessages()        
-                const deviceToken = await messaging().getToken()
-                if(deviceToken) {
-                  await walletProfileStore.setDevice(deviceToken)
-                }                
-              }             
+              // registered whatever the permission; it only governs visible notifications
+              if(!walletProfileStore.device) {
+                await NotificationService.refreshDeviceToken()
+              }
           } catch (e: any) {
               log.info(e.name, e.message)
               return false // silent
@@ -129,22 +125,10 @@ export const SettingsScreen = observer(function SettingsScreen({ route }: Props)
             nextAppState === 'active') {
               try {
                 const enabled = await NotificationService.areNotificationsEnabled()
-                setAreNotificationsEnabled(enabled)                
-                
-                if(!enabled) {
-                  return
-                }
+                setAreNotificationsEnabled(enabled)
 
-                // FCM push notifications - set or refresh device token
-                await messaging().registerDeviceForRemoteMessages()        
-                const deviceToken = await messaging().getToken()
-        
-                log.debug('[useInitialRootStore]', {deviceToken})
-                
-                if(deviceToken && deviceToken !== walletProfileStore.device) {
-                  // if device token changed, update the server        
-                  await walletProfileStore.setDevice(deviceToken)        
-                }
+                // FCM device token - set or refresh it whatever the permission
+                await NotificationService.refreshDeviceToken()
               } catch (e: any) {
                   log.info(e.name, e.message)
                   return false // silent
@@ -235,11 +219,7 @@ export const SettingsScreen = observer(function SettingsScreen({ route }: Props)
       const settings  = await notifee.requestPermission()
       if (settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED) {
         log.trace('iOS Permission settings:', settings)
-        await messaging().registerDeviceForRemoteMessages()        
-        const deviceToken = await messaging().getToken()
-        if(deviceToken) {
-          await walletProfileStore.setDevice(deviceToken)
-        } 
+        await NotificationService.refreshDeviceToken()
       } else {
         log.trace('iOS user declined permissions')
       }
