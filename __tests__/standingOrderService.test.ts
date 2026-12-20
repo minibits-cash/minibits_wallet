@@ -169,19 +169,22 @@ describe('StandingOrderService', () => {
   })
 
   test('catches up only on the phone the server pushes to', async () => {
+    // catchUp gets the check and calls it only when a period is due
+    const canPay = async () => {
+      await StandingOrderService.onAppOpen()
+      return jest.mocked(StandingOrderRunner.catchUp).mock.lastCall![0]()
+    }
+
     mockOwnToken = 'token-a'
-    await StandingOrderService.onAppOpen()
-    expect(StandingOrderRunner.catchUp).toHaveBeenLastCalledWith(true)
+    expect(await canPay()).toBe(true)
 
     // the profile moved to another phone, or this phone's new token is not on the server yet
     mockOwnToken = 'token-b'
-    await StandingOrderService.onAppOpen()
-    expect(StandingOrderRunner.catchUp).toHaveBeenLastCalledWith(false)
+    expect(await canPay()).toBe(false)
 
     jest.mocked(MinibitsClient.getRegisteredDeviceToken).mockRejectedValueOnce(new Error('offline'))
     mockOwnToken = 'token-a'
-    await StandingOrderService.onAppOpen()
-    expect(StandingOrderRunner.catchUp).toHaveBeenLastCalledWith(false)
+    expect(await canPay()).toBe(false)
   })
 
   test('after a recovery restores orders with a readable backup, paused, and deletes the rest', async () => {

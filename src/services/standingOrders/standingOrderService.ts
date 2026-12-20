@@ -189,6 +189,9 @@ const retry = (orderRef: string) =>
  * install does not are left alone; restoring them is recovery's job (B5).
  */
 const sync = async () => {
+    // nothing local to bring in line; server-only orders are recovery's job
+    if (Database.getStandingOrders().length === 0) return
+
     let serverOrders: ServerStandingOrder[]
     try {
         serverOrders = await MinibitsClient.getStandingOrders()
@@ -258,12 +261,11 @@ const isRegisteredDevice = async (): Promise<boolean> => {
 const onAppOpen = async () => {
     await sync()
     await uploadBackups()
-    const canPay = await isRegisteredDevice()
     // on the payment queue pushes use, so catch-up never pays alongside a pushed run or NWC
     NotificationService.addNwcQueueTask(`_standingOrderCatchUp-${Date.now()}`, async () => {
         try {
             StandingOrderRunner.resolveUnfinishedRuns()
-            await StandingOrderRunner.catchUp(canPay)
+            await StandingOrderRunner.catchUp(isRegisteredDevice)
         } catch (e: any) {
             log.error('[StandingOrderService.onAppOpen]', {message: e.message})
         }

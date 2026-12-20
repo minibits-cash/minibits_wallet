@@ -63,6 +63,8 @@ export const proveKeyControl = async function (nostrKeys: NostrKeyPair) {
     }
 }
 
+let refreshInFlight: Promise<JwtTokens> | null = null
+
 export const AuthStoreModel = types
   .model('AuthStore')
   .props({
@@ -284,7 +286,7 @@ export const AuthStoreModel = types
             refreshTokenExpiresAt: rtExpiry
         }
 
-        self.setTokens(jwtTokens)
+        yield self.setTokens(jwtTokens)
         return jwtTokens
 
     } catch (e: any) {
@@ -309,7 +311,11 @@ export const AuthStoreModel = types
   
           // If access token is expired, refresh tokens
           log.trace('[getValidAccessToken] Access token is expired, refreshing tokens')
-          const newTokens = yield self.refreshTokens()
+          // concurrent callers share one refresh: the server rotates the refresh token
+          if (!refreshInFlight) {
+            refreshInFlight = self.refreshTokens().finally(() => { refreshInFlight = null })
+          }
+          const newTokens = yield refreshInFlight
           
           return newTokens.accessToken
   

@@ -125,7 +125,7 @@ describe('StandingOrderRunner', () => {
     const order = save(minutesAgo(2))
 
     StandingOrderRunner.skipDuePeriods(order)
-    await StandingOrderRunner.catchUp()
+    await StandingOrderRunner.catchUp(async () => true)
 
     expect(transferTask).not.toHaveBeenCalled()
     expect(runOf(order.startAt)!.status).toBe(Run.MISSED)
@@ -149,7 +149,7 @@ describe('StandingOrderRunner', () => {
   test('catch-up on a phone that is not the registered one records the period as missed', async () => {
     const {startAt} = save(minutesAgo(2))
 
-    await StandingOrderRunner.catchUp(false)
+    await StandingOrderRunner.catchUp(async () => false)
 
     expect(transferTask).not.toHaveBeenCalled()
     expect(runOf(startAt)!.status).toBe(Run.MISSED)

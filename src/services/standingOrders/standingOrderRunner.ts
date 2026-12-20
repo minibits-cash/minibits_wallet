@@ -307,12 +307,15 @@ const resolveUnfinishedRuns = (executingOnly = false) => {
  * canPay false (this phone is not the one the server pushes to, or that could not be
  * checked): the period is recorded as missed instead, since another phone may pay it.
  */
-const catchUp = async (canPay = true) => {
+// canPay is asked only once something is due, so a start with nothing due makes no profile call
+const catchUp = async (isRegisteredDevice: () => Promise<boolean>) => {
+    let canPay: boolean | undefined
     for (const order of Database.getStandingOrders()) {
         if (order.status !== Status.ACTIVE || order.serverState?.isActive === false) continue
         const latest = latestDueAtOrBefore(order, now())
         if (!latest || !isWithinPaymentWindow(order, latest, now())) continue
 
+        canPay ??= await isRegisteredDevice()
         if (canPay) {
             await runPeriod(order.orderRef, latest.toISOString())
         } else if (Database.claimStandingOrderRun(order.orderRef, latest.toISOString(), Run.MISSED)) {
