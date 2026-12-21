@@ -28,11 +28,11 @@ import { LightningUtils } from '../services/lightning/lightningUtils'
 import EventEmitter from '../utils/eventEmitter'
 import { addSeconds } from 'date-fns/addSeconds'
 import { Transaction, TransactionStatus } from './Transaction'
+import { getLimitError, getNwcSpending, isNwcRequestExpired, maxNwcFee, migrateNwcConnection, newLimitStartAt, NWC_LIMIT_PERIODS, NwcLimits } from './NwcLimits'
 import { getVerifiedZapRequest, toNwcTransaction, toNwcTransactionQuery } from './NwcTransaction'
 import { MeltQuoteBolt11Response } from '@cashu/cashu-ts'
 import { WalletStore } from './WalletStore'
 import { ProofsStore } from './ProofsStore'
-import { isSameDay } from 'date-fns/isSameDay'
 import { NotificationService } from '../services/notificationService'
 import { roundUp } from '../utils/number'
 import { MINIBITS_MINT_URL } from '@env'
@@ -158,11 +158,19 @@ export const NwcConnectionModel = types.model('NwcConnection', {
     name: types.string,
     connectionPubkey: types.string,
     connectionSecret: types.identifier,
-    dailyLimit: types.optional(types.number, 0),    
-    remainingDailyLimit: types.optional(types.number, 0),
-    currentDay: types.optional(types.Date, new Date()),
+    limitPeriod: types.optional(types.enumeration([...NWC_LIMIT_PERIODS]), 'day'),
+    periodLimit: types.optional(types.number, 0),
+    totalLimit: types.maybe(types.number),
+    limitStartAt: types.optional(types.Date, newLimitStartAt), // periods are counted from here
     lastMeltQuoteId: types.maybe(types.string),    
 })
+.preProcessSnapshot(migrateNwcConnection)
+// For display only, see refreshSpending. Limits are checked against the database.
+.volatile(() => ({
+    spentInPeriod: 0,
+    spentToday: 0,
+    spentTotal: 0,
+}))
 .actions(withSetPropAction)
 .actions(self => ({
     getWalletStore (): WalletStore {  
@@ -185,17 +193,32 @@ export const NwcConnectionModel = types.model('NwcConnection', {
         const {transactionsStore} = rootStore
         return transactionsStore
     },
-    setRemainingDailyLimit(limit: number) {
-        self.remainingDailyLimit = limit
-    },
-    setCurrentDay() {
-        self.currentDay = new Date()
+    refreshSpending() {
+        const {period, today, total} = getNwcSpending(self)
+        self.spentInPeriod = period
+        self.spentToday = today
+        self.spentTotal = total
     },
     setLastMeltQuoteId(quoteId: string | undefined) {
         self.lastMeltQuoteId = quoteId
     },
 }))
+.actions(self => ({
+    setLimits({limitPeriod, periodLimit, totalLimit}: NwcLimits) {
+        // a new period starts its own count; changed amounts keep the running one
+        if (limitPeriod !== self.limitPeriod) self.limitStartAt = newLimitStartAt()
+        self.limitPeriod = limitPeriod
+        self.periodLimit = periodLimit
+        self.totalLimit = totalLimit
+        self.refreshSpending()
+    },
+}))
 .views(self => ({
+    get remainingLimit(): number {
+        const inPeriod = self.periodLimit - self.spentInPeriod
+        const inTotal = self.totalLimit === undefined ? inPeriod : self.totalLimit - self.spentTotal
+        return Math.max(0, Math.min(inPeriod, inTotal))
+    },
     get walletPubkey(): string {
         const walletProfileStore = self.getWalletProfileStore()
         return walletProfileStore.pubkey
@@ -258,7 +281,8 @@ export const NwcConnectionModel = types.model('NwcConnection', {
             yield NotificationService.createLocalNotification(
                 Platform.OS === 'android' ? `<b>${self.name}</b> - Nostr Wallet Connect` : `${self.name} - Nostr Wallet Connect`,
                 NOTIFIED_ERROR_METHODS[nwcResponse.result_type] + error.message,
-                nwcPngUrl
+                nwcPngUrl,
+                `nwc-error-${self.connectionPubkey}`
             )            
         }    
 
@@ -311,11 +335,13 @@ export const NwcConnectionModel = types.model('NwcConnection', {
                 } as NwcError
             }
 
-            if(totalAmountToPay > self.remainingDailyLimit) {
-                const message = `Your remaining daily limit of ${self.remainingDailyLimit} SAT would be exceeded with this payment.`
+            // Payments run one at a time on the SyncQueue, and this one counts from the
+            // moment its draft is saved, so the next check sees it.
+            const limitError = getLimitError(self, amountToPay)
+            if(limitError) {
                 return {
                     result_type: nwcRequest.method,
-                    error: { code: 'QUOTA_EXCEEDED', message}
+                    error: { code: 'QUOTA_EXCEEDED', message: limitError}
                 } as NwcError
             }
             
@@ -324,6 +350,15 @@ export const NwcConnectionModel = types.model('NwcConnection', {
                 'sat',
                 encodedInvoice,
             )
+
+            // The limits leave fees out, so a mint must not be able to quote any fee it likes.
+            const quotedFee = meltQuote.fee_reserve.toNumber()
+            if(quotedFee > maxNwcFee(amountToPay)) {
+                return {
+                    result_type: nwcRequest.method,
+                    error: { code: 'QUOTA_EXCEEDED', message: `The mint asks for a fee of up to ${quotedFee} SAT, which is too high for this payment.`}
+                } as NwcError
+            }
 
             const result = yield transferTask(
                 mintBalance,
@@ -337,11 +372,13 @@ export const NwcConnectionModel = types.model('NwcConnection', {
                 undefined
             )
 
-            if(result.meltQuote?.quote === self.lastMeltQuoteId) {
-                throw new AppError(Err.ALREADY_EXISTS_ERROR, 'Already processed', {quote: result.meltQuote?.quote})
+            // A failed transfer returns no quote; its own error is reported below.
+            if(result.meltQuote) {
+                if(result.meltQuote.quote === self.lastMeltQuoteId) {
+                    throw new AppError(Err.ALREADY_EXISTS_ERROR, 'Already processed', {quote: result.meltQuote.quote})
+                }
+                self.setLastMeltQuoteId(result.meltQuote.quote)
             }
-
-            self.setLastMeltQuoteId(result.meltQuote?.quote)
 
             // Zap paid from a nostr client: keep its zap request so the zapped note
             // shows on the transaction, as it does for received zaps.
@@ -364,11 +401,10 @@ export const NwcConnectionModel = types.model('NwcConnection', {
                 const settled = yield waitForAsyncMeltResult(result.transaction.id)
 
                 if(!settled) {
-                    // Still in flight at teardown. Reserve the daily limit
-                    // (conservative — never lets the cap be exceeded) and resolve
-                    // to a typed 'pending' outcome (no wire reply).
-                    self.setRemainingDailyLimit(self.remainingDailyLimit - totalAmountToPay)
-                    log.info('[Nwc.payInvoice] Async melt still pending at teardown; limit reserved, no NWC reply', {tId: result.transaction.id})
+                    // Still in flight at teardown. It keeps counting towards the
+                    // limits until it fails; resolve to a typed 'pending' outcome
+                    // (no wire reply).
+                    log.info('[Nwc.payInvoice] Async melt still pending at teardown, no NWC reply', {tId: result.transaction.id})
                     return { result_type: nwcRequest.method, pending: true } as NwcPending
                 }
 
@@ -391,8 +427,6 @@ export const NwcConnectionModel = types.model('NwcConnection', {
             let nwcResponse: NwcResponse | NwcError
 
             if(txStatus === TransactionStatus.COMPLETED) {
-                const updatedLimit = self.remainingDailyLimit - (completedAmount + completedFee)
-
                 nwcResponse = {
                     result_type: nwcRequest.method,
                     result: {
@@ -401,18 +435,14 @@ export const NwcConnectionModel = types.model('NwcConnection', {
                     }
                 } as NwcResponse
 
-                log.trace('[handleTransferTaskResult] Updating remainingLimit', {
-                    connection: self.name,
-                    beforeUpdate: self.remainingDailyLimit,
-                    afterUpdate: updatedLimit
-                })
-
-                self.setRemainingDailyLimit(updatedLimit)
+                self.refreshSpending()
 
                 yield NotificationService.createLocalNotification(
                     Platform.OS === 'android' ? `<b>${self.name}</b> - Nostr Wallet Connect` : `${self.name} - Nostr Wallet Connect`,
-                    `Paid ${completedAmount} SAT${completedFee > 0 ? ', fee ' + completedFee + ' SAT' : ''}. Remaining today's limit is ${self.remainingDailyLimit} SAT`,
-                    nwcPngUrl
+                    `Paid ${completedAmount} SAT${completedFee > 0 ? ', fee ' + completedFee + ' SAT' : ''}. Remaining limit is ${self.remainingLimit} SAT`,
+                    nwcPngUrl,
+                    // one notification per connection, or an app paying every minute floods the phone
+                    `nwc-paid-${self.connectionPubkey}`
                 )
 
             } else {
@@ -581,12 +611,6 @@ export const NwcConnectionModel = types.model('NwcConnection', {
     handlePayInvoice: flow(function* handlePayInvoice(nwcRequest: NwcRequest, requestEvent: NostrEvent) {
         log.debug('[Nwc.handlePayInvoice] start') 
         
-        // reset daily limit if day changed while keeping live connection
-        if(!isSameDay(self.currentDay, new Date())) {                
-            self.setRemainingDailyLimit(self.dailyLimit)
-            self.setCurrentDay()
-        }
-
         const nwcResponse = yield self.payInvoice(nwcRequest, nwcRequest.params.invoice, requestEvent, nwcRequest.params.metadata)
         return nwcResponse as NwcResponse | NwcError | NwcPending
     }),
@@ -604,12 +628,6 @@ export const NwcConnectionModel = types.model('NwcConnection', {
             return [nwcResponse] as NwcError[]
         }
 
-        // reset daily limit if day changed while keeping live connection
-        if(!isSameDay(self.currentDay, new Date())) {                
-            self.setRemainingDailyLimit(self.dailyLimit)
-            self.setCurrentDay()
-        }
-
         const nwcResponses: (NwcResponse | NwcError | NwcPending)[] = []
 
         for (const invoice of encodedInvoices) {
@@ -624,6 +642,13 @@ export const NwcConnectionModel = types.model('NwcConnection', {
 }))
 .actions(self => ({
     handleNwcRequestTask: flow(function* handleNwcRequestTask(requestEvent: NostrEvent, decryptedNwcRequest?: NwcRequest) {
+        // Checked when its turn comes, not on arrival: a phone coming back online gets a
+        // backlog. Nothing is sent back; the error only tells the queue how the task ended.
+        if(isNwcRequestExpired(requestEvent)) {
+            log.info('[Nwc.handleRequest] Request expired, ignoring', {id: requestEvent.id, connection: self.name})
+            return {result_type: 'unknown', error: {code: 'OTHER', message: 'Request expired'}} as NwcError
+        }
+
         let nwcRequest: NwcRequest
         if(!decryptedNwcRequest) {
             const encryption = NostrClient.getNwcEncryption(requestEvent)
@@ -720,16 +745,19 @@ export const NwcConnectionModel = types.model('NwcConnection', {
 export const NwcStoreModel = types
     .model('NwcStore', {
         nwcConnections: types.array(NwcConnectionModel),
-        isNwcListenerActive: types.optional(types.boolean, false),
         nwcSubscription: types.maybe(types.frozen<SubCloser>()),
         retrieveEventsSince: types.optional(types.number,  Math.floor(Date.now() / 1000) - 5 * 1000), // room for killed app wakeup, if not set    
         publishedInfo: types.optional(types.string, ''), // last info event (encryption|methods) confirmed on relays
-    })    
+    })
+    .volatile(() => ({
+        isNwcListenerActive: false, // subscribed and connected, see updateListenerStatus
+    }))
     .views(self => ({          
         findByName: (name: string) => {
             const c = self.nwcConnections.find(c => c.name === name)
             return c ? c : undefined
         },
+        findByPubkey: (pubkey: string) => self.nwcConnections.find(c => c.connectionPubkey === pubkey),
         findBySecret: (secret: string) => {
             const c = self.nwcConnections.find(c => c.connectionSecret === secret)
             return c ? c : undefined
@@ -753,20 +781,31 @@ export const NwcStoreModel = types
         }
     })) 
     .actions(self => ({
-        resetDailyLimits () {
-            for (const c of self.nwcConnections) {
-                if(!isSameDay(c.currentDay, new Date())) {
-                    c.setRemainingDailyLimit(c.dailyLimit)
-                    c.setCurrentDay()
-                }
-            }
+        /** Update what the connections spent, for display. */
+        refreshSpending () {
+            for (const c of self.nwcConnections) c.refreshSpending()
         },
-        resetSubscription () {
-            if(self.nwcSubscription) {
-                log.trace('[resetSubscription] Closing and removing existing nwcSubscription')
-                self.nwcSubscription.close()
-                self.nwcSubscription = undefined
-            }           
+        /** `isClosed`: the subscription closed by itself, there is nothing left to close. */
+        resetSubscription (isClosed: boolean = false) {
+            const sub = self.nwcSubscription
+            if(!sub) return
+
+            log.trace('[resetSubscription] Closing and removing existing nwcSubscription')
+            // removed first: closing reports back through onclose, which must find it gone
+            self.nwcSubscription = undefined
+            self.isNwcListenerActive = false
+            self.retrieveEventsSince = Math.floor(Date.now() / 1000)
+            if(!isClosed) sub.close()
+        },
+        /**
+         * A subscription alone does not mean requests arrive: the pool keeps it through a lost
+         * connection and reconnects without telling, so the connection is asked as well.
+         */
+        updateListenerStatus () {
+            const connected = Array.from(NostrClient.getRelayPool().listConnectionStatus())
+                .filter(([, isConnected]) => isConnected)
+                .map(([url]) => NostrClient.getNormalizedRelayUrl(url))
+            self.isNwcListenerActive = !!self.nwcSubscription && getConnectionRelays().some(url => connected.includes(url))
         },
         setRetrieveEventsSince (since: number) {
             self.retrieveEventsSince = since
@@ -807,7 +846,7 @@ export const NwcStoreModel = types
         },
     }))
     .actions(self => ({
-        addConnection: flow(function* addConnection(name: string, dailyLimit: number) {
+        addConnection: flow(function* addConnection(name: string, limits: NwcLimits) {
             if(self.findByName(name) !== undefined) {
                 throw new AppError(Err.VALIDATION_ERROR, 'Connection with this name already exists')
             }
@@ -818,8 +857,7 @@ export const NwcStoreModel = types
                 name,
                 connectionSecret: keyPair.privateKey,
                 connectionPubkey: keyPair.publicKey,
-                dailyLimit,
-                remainingDailyLimit: dailyLimit,
+                ...limits,
             })
 
             self.nwcConnections.push(newConnection)
@@ -827,6 +865,7 @@ export const NwcStoreModel = types
             // One info event per wallet pubkey, shared by all connections. Replaceable,
             // so republishing on every new connection is cheap and heals a lost one.
             self.publishInfoEvent(true)
+            return keyPair.publicKey
         }),        
         removeConnection(connectionToRemove: NwcConnection) {
             let connInstance: NwcConnection | undefined            
@@ -884,6 +923,10 @@ export const NwcStoreModel = types
                 async () => await targetConnection.handleNwcRequestTask(event)
             )
         },
+        /**
+         * Listen on the relays for requests of all current connections. Call it again when the
+         * connections change: the new subscription replaces the previous one.
+         */
         listenForNwcEvents () {
             log.debug('[listenForNwcEvents] got request to start nwcListener', {
                 walletPubkey: self.walletPubkey,
@@ -893,17 +936,10 @@ export const NwcStoreModel = types
 
             if(self.nwcConnections.length === 0) {
                 log.trace('[listenForNwcEvents] No NWC connections, skipping subscription...')
+                self.resetSubscription()
                 return
             }
 
-            if(self.isNwcListenerActive) {
-                log.trace('[listenForNwcEvents] nwcListener is already OPEN, skipping subscription...')
-                return 
-            }
-
-            // reset daily limits if day changed            
-            self.resetDailyLimits()            
-            
             try {
                 // 10s window to get the first event that came with push message
                 const since = self.retrieveEventsSince 
@@ -945,7 +981,7 @@ export const NwcStoreModel = types
                         )
     
                         if(!targetConnection) {
-                            throw new AppError(Err.VALIDATION_ERROR, `Your wallet has received a NWC command, but could not find related NWC connection to handle it.`)
+                            throw new AppError(Err.VALIDATION_ERROR, `Your wallet received a request from a service that is no longer connected.`)
                         }
                         
                         // dispatch to correct connection, process over sync queue
@@ -961,16 +997,22 @@ export const NwcStoreModel = types
 
                         const connections = pool.listConnectionStatus()
                         log.trace('[listenForNwcEvents] onEose', {connections: Array.from(connections)})                        
+                        self.updateListenerStatus()
   
                     },
                     onclose() {
                         log.debug('[listenForNwcEvents]', `onClose`)
-                        self.resetSubscription()
-                        self.setRetrieveEventsSince(Math.floor(Date.now() / 1000))
+                        // a replaced subscription closes after the new one is in place
+                        if(self.nwcSubscription === sub) self.resetSubscription(true)
                     }
                 })
 
+                // The new one is open before the previous closes, so no request falls in between;
+                // one that reaches both is dropped as already received.
+                const previous = self.nwcSubscription
                 self.nwcSubscription = sub
+                previous?.close()
+                self.updateListenerStatus()
                 
             } catch (e: any) {
                 log.error(e.name, e.message)
@@ -984,11 +1026,11 @@ export const NwcStoreModel = types
             )
 
             if(!targetConnection) {
-                const message = `Your wallet has received a NWC command, but could not find related NWC connection to handle it.`
+                const message = `Your wallet received a request from a service that is no longer connected.`
                 log.error('[handleNwcRequestFromNotification]', message, {pubkey: event.pubkey})
                 
                 yield NotificationService.createLocalNotification(
-                    Platform.OS === 'android' ? `<b>Nostr Wallet Connect<b> error` : `Nostr Wallet Connect error`,
+                    Platform.OS === 'android' ? `<b>Connected services</b> error` : `Connected services error`,
                     message,
                     nwcPngUrl
                 )
@@ -1001,11 +1043,11 @@ export const NwcStoreModel = types
             }
 
             if(!event) {                
-                const message = `Your wallet has received a NWC command, but could not retrieve the required data.`
+                const message = `Your wallet received a request from a connected service, but could not read it.`
                 log.error('[handleNwcRequestFromNotification]', message)
                 
                 yield NotificationService.createLocalNotification(
-                    Platform.OS === 'android' ? `<b>Nostr Wallet Connect<b> error` : `Nostr Wallet Connect error`,
+                    Platform.OS === 'android' ? `<b>Connected services</b> error` : `Connected services error`,
                     message,
                     nwcPngUrl
                 )

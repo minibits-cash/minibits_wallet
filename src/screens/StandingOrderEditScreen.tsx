@@ -30,7 +30,7 @@ import {spacing, useThemeColor} from '../theme'
 import AppError, {Err} from '../utils/AppError'
 import {formatDayTime, getDateLocale} from '../utils/dateUtils'
 import {describeSchedule} from './StandingOrders/standingOrderUi'
-import {$summaryContent, StandingOrderAmountBand, StandingOrderCard} from './StandingOrders/StandingOrderSummary'
+import {$summaryContent, AmountBand, SummaryCard} from './Wallet/AmountSummary'
 import {MintHeader} from './Mints/MintHeader'
 import {TranItem} from './TranDetailScreen'
 import {round, roundDown, roundUp, toNumber} from '../utils/number'
@@ -431,7 +431,7 @@ export const StandingOrderEditScreen = observer(function StandingOrderEditScreen
 
             {step === Step.REVIEW && (
                 <>
-                    <StandingOrderAmountBand amount={amountSats} />
+                    <AmountBand amount={amountSats} />
                     <ScrollView
                         ref={reviewScrollRef}
                         style={$summaryContent}
@@ -439,7 +439,7 @@ export const StandingOrderEditScreen = observer(function StandingOrderEditScreen
                         keyboardShouldPersistTaps='handled'
                         onContentSizeChange={() => keyboardHeight > 0 && reviewScrollRef.current?.scrollToEnd({animated: true})}
                     >
-                        <StandingOrderCard>
+                        <SummaryCard>
                             <TranItem label='standingOrders_to' value={payee} isFirst={true} />
                             <TranItem label='standingOrders_repeats' value={describeSchedule(interval, startAt)} />
                             <TranItem
@@ -452,7 +452,7 @@ export const StandingOrderEditScreen = observer(function StandingOrderEditScreen
                                     ? translate('standingOrders_endsAfter', {count: runsCount, date: formatDayTime(lastPayment)})
                                     : translate('standingOrders_never')}
                             />
-                        </StandingOrderCard>
+                        </SummaryCard>
                         <MemoInputCard
                             ref={memoInputRef}
                             memo={memo}

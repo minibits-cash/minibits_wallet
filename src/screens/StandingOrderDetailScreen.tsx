@@ -22,7 +22,7 @@ import {formatDayTime} from '../utils/dateUtils'
 import {MintHeader} from './Mints/MintHeader'
 import {TranItem} from './TranDetailScreen'
 import {describeSchedule, getProblem, getStatusLabel, Problem} from './StandingOrders/standingOrderUi'
-import {$card, $summaryContent, StandingOrderAmountBand, StandingOrderCard} from './StandingOrders/StandingOrderSummary'
+import {$card, $summaryContent, AmountBand, SummaryCard} from './Wallet/AmountSummary'
 
 type Props = StaticScreenProps<{orderRef: string}>
 
@@ -166,13 +166,13 @@ export const StandingOrderDetailScreen = observer(function StandingOrderDetailSc
     return (
         <Screen preset='fixed' contentContainerStyle={$screen}>
             <MintHeader unit='sat' hideBalance={true} rightIcon='faEllipsisVertical' onRightPress={() => setIsMenuVisible(true)} />
-            <StandingOrderAmountBand
+            <AmountBand
                 amount={order.amount}
                 isDimmed={isFinished}
                 status={{label: translate(status!.tx), color: statusColor as string}}
             />
             <ScrollView style={$summaryContent} contentContainerStyle={$scrollContent}>
-                <StandingOrderCard>
+                <SummaryCard>
                     {!!order.payee && <TranItem label='standingOrders_to' value={order.payee} isFirst={true} />}
                     {!!order.memo && <TranItem label='standingOrders_memo' value={order.memo} isFirst={!order.payee} />}
                     <TranItem label='standingOrders_repeats' value={describeSchedule(order.interval, order.startAt)} isFirst={!order.payee && !order.memo} />
@@ -184,7 +184,7 @@ export const StandingOrderDetailScreen = observer(function StandingOrderDetailSc
                         />
                     )}
                     <TranItem label='standingOrders_ends' value={ends} />
-                </StandingOrderCard>
+                </SummaryCard>
 
                 {problem && (
                     <Card

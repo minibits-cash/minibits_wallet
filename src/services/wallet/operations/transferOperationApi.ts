@@ -281,6 +281,7 @@ async function prepare(input: PrepareTransferInput): Promise<PreparedTransferDat
             memo,
             mint: mintUrl,
             status: TransactionStatus.DRAFT,
+            nwcPubkey: nwcEvent?.pubkey,
         })
     }
     if (!transaction) {

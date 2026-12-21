@@ -161,6 +161,8 @@ export const TransactionModel = types
          * explorer, which for an onchain send is the only way to see where it got to.
          */
         outpoint: types.maybe(types.maybeNull(types.string)),
+        /** Pubkey of the NWC connection that started this payment; its limits count it. */
+        nwcPubkey: types.maybe(types.maybeNull(types.string)),
     })
     .views(self => ({}))
     .actions(withSetPropAction)

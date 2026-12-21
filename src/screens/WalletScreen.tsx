@@ -198,9 +198,7 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
                 return // skip further processing so that it does not slow down or clash deep link
             }
 
-            if (nwcStore.all.length > 0) {
-                nwcStore.resetDailyLimits()
-            }
+            nwcStore.refreshSpending()
             
             if(!isOnlineRef.current) { 
                 log.trace('[isOnline] Offline → skipping getInitialData')
@@ -421,6 +419,7 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
                 // advanced a counter in the DB; hydration is monotonic so it only
                 // ever raises the in-memory value, never lowers a live one.
                 mintsStore.hydrateCountersFromDatabase()
+                nwcStore.refreshSpending()
 
                 performChecks()
                 NostrClient.reconnectToRelays({

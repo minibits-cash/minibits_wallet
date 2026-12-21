@@ -2,13 +2,19 @@ import {observer} from 'mobx-react-lite'
 import React from 'react'
 import {TextStyle, View, ViewStyle} from 'react-native'
 import {useStores} from '../../models'
-import {CurrencyCode} from '../../services/wallet/currency'
+import type {ExchangeRate} from '../../models/WalletStore'
+import {convertToFromSats, CurrencyCode, Currencies} from '../../services/wallet/currency'
 import {spacing, useThemeColor} from '../../theme'
-import {CurrencyAmount} from '../Wallet/CurrencyAmount'
-import {toFiat} from './standingOrderUi'
+import {CurrencyAmount} from './CurrencyAmount'
+
+/** A sat amount in the user's fiat currency (in its precision units, e.g. cents), or undefined without a rate. */
+const toFiat = (sats: number, rate?: ExchangeRate, code?: CurrencyCode | null) => {
+    if (!rate || !code || code === CurrencyCode.SAT || !Currencies[code]) return undefined
+    return {amount: Math.round(convertToFromSats(sats, CurrencyCode.SAT, rate)), currencyCode: code}
+}
 
 /** The sat amount with its fiat value tight below, as the list and the review show it. */
-export const StandingOrderAmount = observer(function (props: {
+export const AmountWithFiat = observer(function (props: {
     amount: number
     isDimmed?: boolean
     style?: ViewStyle

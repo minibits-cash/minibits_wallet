@@ -1,12 +1,17 @@
 import type {StandingOrderInterval, StandingOrderSchedule} from './types'
 
+/** NWC limits count their periods here too, and also by the minute. */
+export type ScheduleInterval = StandingOrderInterval | 'minute'
+type Schedule = Omit<StandingOrderSchedule, 'interval'> & {interval: ScheduleInterval}
+
 // Due times are startAt + k × interval, k = 0, 1, 2…, in UTC, always counted from startAt.
 // A monthly order clamps to the month's last day without drifting: Jan 31 → Feb 28 → Mar 31.
 // Must match the server's scheduler exactly.
 
 const HOUR = 60 * 60 * 1000
 
-const FIXED_MS: Record<Exclude<StandingOrderInterval, 'month'>, number> = {
+const FIXED_MS: Record<Exclude<ScheduleInterval, 'month'>, number> = {
+    minute: 60 * 1000,
     hour: HOUR,
     day: 24 * HOUR,
     week: 7 * 24 * HOUR,
@@ -23,7 +28,7 @@ const ms = (iso: string) => new Date(iso).getTime()
 const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
 
 /** Due time of run k (0-based). */
-export const dueAt = (s: StandingOrderSchedule, k: number): Date => {
+export const dueAt = (s: Schedule, k: number): Date => {
     const start = new Date(s.startAt)
     if (s.interval !== 'month') return new Date(start.getTime() + k * FIXED_MS[s.interval])
 
@@ -39,7 +44,7 @@ export const dueAt = (s: StandingOrderSchedule, k: number): Date => {
 }
 
 /** Index of the latest due time at or before t, ignoring the end. -1 if t is before startAt. */
-const indexAtOrBefore = (s: StandingOrderSchedule, t: number): number => {
+const indexAtOrBefore = (s: Schedule, t: number): number => {
     const start = ms(s.startAt)
     if (t < start) return -1
     if (s.interval !== 'month') return Math.floor((t - start) / FIXED_MS[s.interval])
@@ -52,7 +57,7 @@ const indexAtOrBefore = (s: StandingOrderSchedule, t: number): number => {
 }
 
 /** Due time of the last run, or null if the order never ends. The earlier of endAt and runs applies. */
-export const lastDueAt = (s: StandingOrderSchedule): Date | null => {
+export const lastDueAt = (s: Schedule): Date | null => {
     let last: number | null = s.runs ? dueAt(s, s.runs - 1).getTime() : null
 
     if (s.endAt) {
@@ -65,7 +70,7 @@ export const lastDueAt = (s: StandingOrderSchedule): Date | null => {
     return last === null ? null : new Date(last)
 }
 
-const isPastEnd = (s: StandingOrderSchedule, t: number) => {
+const isPastEnd = (s: Schedule, t: number) => {
     const last = lastDueAt(s)
     return last !== null && t > last.getTime()
 }
@@ -77,7 +82,7 @@ export const isDueTime = (s: StandingOrderSchedule, t: Date): boolean => {
 }
 
 /** Latest due time at or before now, within the end. */
-export const latestDueAtOrBefore = (s: StandingOrderSchedule, now: Date): Date | null => {
+export const latestDueAtOrBefore = (s: Schedule, now: Date): Date | null => {
     const k = indexAtOrBefore(s, now.getTime())
     if (k < 0) return null
     const t = dueAt(s, k)

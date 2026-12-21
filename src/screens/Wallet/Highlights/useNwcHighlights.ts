@@ -6,11 +6,11 @@ export const useNwcHighlights = (): HighlightItem[] => {
     const {nwcStore} = useStores()
 
     return nwcStore.all
-        .filter(c => c.remainingDailyLimit !== c.dailyLimit)
+        .filter(c => c.spentToday > 0)
         .map(c => ({
             key: `nwc-${c.connectionPubkey}`,
             name: c.name,
             label: {kind: 'text', tx: 'walletScreen_spentToday'},
-            amount: c.dailyLimit - c.remainingDailyLimit,
+            amount: c.spentToday,
         }))
 }

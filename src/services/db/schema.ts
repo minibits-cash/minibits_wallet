@@ -66,8 +66,12 @@ export const TRANSACTIONS_COLUMNS = `
   status TEXT,
   expiresAt TEXT,
   createdAt TEXT,
-  outpoint TEXT
+  outpoint TEXT,
+  nwcPubkey TEXT
 `
+
+/** Spending of an NWC connection is summed on every payment (see getNwcSpentAmount). */
+export const TRANSACTIONS_NWC_INDEX = `CREATE INDEX IF NOT EXISTS transactions_nwc_created ON transactions (nwcPubkey, createdAt)`
 
 export const PROOFS_COLUMNS = `
   id TEXT NOT NULL,
@@ -423,6 +427,7 @@ export const MINT_COUNTERS_COLUMN_NAMES = 'keysetId, unit, counter, updatedAt'
 /** First-run schema creation, run inside a single batch transaction. */
 export const createSchemaQueries: SQLBatchTuple[] = [
   [createTable('transactions', TRANSACTIONS_COLUMNS)],
+  [TRANSACTIONS_NWC_INDEX],
   [createTable('proofs', PROOFS_COLUMNS)],
   [createTable('dbversion', DBVERSION_COLUMNS)],
   // Open outgoing-operation reservations. A row exists only while a reservation

@@ -86,6 +86,12 @@ class FakeWebSocket {
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 5))
 
+/** A fixed wait is too short on a busy machine. Gives up after 2 s and leaves the failing to `expect`. */
+async function waitUntil(condition: () => boolean) {
+    const deadline = Date.now() + 2000
+    while (!condition() && Date.now() < deadline) await tick()
+}
+
 async function establishedSubscription() {
     const ws = new WSConnection('wss://mint.test/v1/ws')
     await ws.connect()
@@ -97,7 +103,8 @@ async function establishedSubscription() {
         payload => updates.push(payload),
         error => errors.push(error),
     )
-    await tick()
+    // dropping the socket any earlier would test the subscribe call, not the subscription
+    await waitUntil(() => ws.activeSubscriptions.length > 0)
 
     const socket = FakeWebSocket.instances[FakeWebSocket.instances.length - 1]
     return {ws, socket, updates, errors}
@@ -120,7 +127,7 @@ describe('an established NUT-17 subscription reports a socket close', () => {
         const {socket, errors} = await establishedSubscription()
 
         socket.dropRemote()
-        await tick()
+        await waitUntil(() => errors.length > 0)
 
         // This is the signal the three operation-api fallbacks start their
         // poller from. Before 4.11 it never arrived and they hung instead.
@@ -133,7 +140,7 @@ describe('an established NUT-17 subscription reports a socket close', () => {
         const {ws, socket, errors} = await establishedSubscription()
 
         socket.dropRemote()
-        await tick()
+        await waitUntil(() => errors.length > 0)
         socket.dropRemote()
         await tick()
 
@@ -145,7 +152,7 @@ describe('an established NUT-17 subscription reports a socket close', () => {
         const {socket, errors} = await establishedSubscription()
 
         socket.dropRemote({code: 1000, reason: '', wasClean: true})
-        await tick()
+        await waitUntil(() => errors.length > 0)
 
         expect(errors).toHaveLength(1)
     })

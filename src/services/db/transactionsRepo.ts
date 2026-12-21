@@ -234,6 +234,46 @@ export type NwcTransactionQuery = {
 }
 
 /**
+ * Sats an NWC connection has paid, or may still pay, since `since` (ever, if omitted).
+ * Everything counts except payments known to have failed, so one still in flight is
+ * reserved. Fees are not included.
+ */
+export const getNwcSpentAmount = function (nwcPubkey: string, since?: Date): number {
+  try {
+    const failed = [
+      TransactionStatus.ERROR,
+      TransactionStatus.REVERTED,
+      TransactionStatus.EXPIRED,
+      TransactionStatus.BLOCKED,
+    ]
+    const query = `
+      SELECT COALESCE(SUM(amount), 0) AS spent
+      FROM transactions
+      WHERE nwcPubkey = ?
+        AND createdAt >= ?
+        AND status NOT IN (${failed.map(() => '?').join(',')})
+    `
+    const {rows} = getInstance().execute(query, [nwcPubkey, since?.toISOString() ?? '', ...failed])
+    return rows?.item(0)['spent'] as number
+  } catch (e: any) {
+    throw dbError('Could not get NWC spending', e)
+  }
+}
+
+/** Latest payments started by an NWC connection. */
+export const getNwcPayments = function (nwcPubkey: string, limit: number): Transaction[] {
+  try {
+    const {rows} = getInstance().execute(
+      `SELECT * FROM transactions WHERE nwcPubkey = ? ORDER BY createdAt DESC, id DESC LIMIT ?`,
+      [nwcPubkey, limit],
+    )
+    return normalizeTransactionRows(rows)
+  } catch (e: any) {
+    throw dbError('Could not get NWC payments', e)
+  }
+}
+
+/**
  * A page of transactions for a NIP-47 `list_transactions` reply.
  *
  * Queries SQLite rather than reading transactionsStore.history, for two reasons:
@@ -698,14 +738,14 @@ export const getLastTransactionBy = function (
 
 export const addTransactionAsync = async function (tx: Partial<Transaction>): Promise<Transaction> {
   try {
-    const {type, amount, fee, unit, data, memo, mint, mintId, status} = tx
+    const {type, amount, fee, unit, data, memo, mint, mintId, status, nwcPubkey} = tx
     const now = new Date()
 
     const query = `
-      INSERT INTO transactions (type, amount, fee, unit, data, memo, mint, mintId, status, createdAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO transactions (type, amount, fee, unit, data, memo, mint, mintId, status, createdAt, nwcPubkey)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `
-    const params = [type, amount, fee, unit, data, memo, mint, mintId ?? null, status, now.toISOString()]
+    const params = [type, amount, fee, unit, data, memo, mint, mintId ?? null, status, now.toISOString(), nwcPubkey ?? null]
 
     const db = getInstance()
     const result = await db.executeAsync(query, params)

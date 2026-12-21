@@ -209,6 +209,16 @@ export const AmountInput = forwardRef<TextInputInstance, AmountInputProps>(
       onFocus?.()
     }
 
+    // Focusing swaps the grouped text for the plain one ("1,000" -> "1000"), which drops the
+    // native select-all, as does the caret an iOS tap places. Select again once both are done.
+    useEffect(() => {
+      if (!hasTopAmountFocusedOnce || !selectTextOnFocus || !topValue) return
+      const timer = setTimeout(() => topInputRef.current?.setSelection(0, topValue.length), 50)
+      return () => clearTimeout(timer)
+    // On focus only: typing changes topValue and must not select it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [hasTopAmountFocusedOnce])
+
     const handleTopBlur = () => {
       if (topValue === '') {
         setTopValue('0')

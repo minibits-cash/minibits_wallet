@@ -7,7 +7,7 @@ import {StandingOrderStatus, StandingOrderView} from '../../services/standingOrd
 import {spacing, useThemeColor} from '../../theme'
 import {formatDayTime} from '../../utils/dateUtils'
 import {getStatusLabel, intervalTx} from './standingOrderUi'
-import {StandingOrderAmount} from './StandingOrderAmount'
+import {AmountWithFiat} from '../Wallet/AmountWithFiat'
 
 export const StandingOrderListItem = observer(function (props: {
     order: StandingOrderView
@@ -26,7 +26,7 @@ export const StandingOrderListItem = observer(function (props: {
             subText={order.memo ? order.payee : undefined}
             topSeparator={!isFirst}
             RightComponent={
-                order.amount > 0 ? <StandingOrderAmount amount={order.amount} isDimmed={isDimmed} style={$right} /> : undefined
+                order.amount > 0 ? <AmountWithFiat amount={order.amount} isDimmed={isDimmed} style={$right} /> : undefined
             }
             BottomComponent={
                 // one Text, so status, interval and date share a baseline

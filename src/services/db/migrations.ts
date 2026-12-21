@@ -2,7 +2,7 @@ import {DbConnection, SQLBatchTuple} from './connection'
 // RESERVATIONS_COLUMNS / ONCHAIN_MINT_QUOTES_COLUMNS are deliberately NOT imported:
 // v26 and v31 build those tables from the frozen historical shapes below, not from
 // the live schema. See the note there.
-import {createTable, PROOFS_COLUMNS, PROOFS_COLUMN_NAMES, MINT_COUNTERS_COLUMNS, MINT_COUNTERS_COLUMN_NAMES, MELT_RECOVERY_COLUMNS, INFLIGHT_REQUESTS_COLUMNS, WALLET_COUNTERS_COLUMNS, MINTS_COLUMNS, MINT_KEYSETS_COLUMNS, MESSAGES_COLUMNS, MESSAGES_INDEX, STANDING_ORDERS_COLUMNS, STANDING_ORDER_RUNS_COLUMNS} from './schema'
+import {createTable, PROOFS_COLUMNS, PROOFS_COLUMN_NAMES, MINT_COUNTERS_COLUMNS, MINT_COUNTERS_COLUMN_NAMES, MELT_RECOVERY_COLUMNS, INFLIGHT_REQUESTS_COLUMNS, WALLET_COUNTERS_COLUMNS, MINTS_COLUMNS, MINT_KEYSETS_COLUMNS, MESSAGES_COLUMNS, MESSAGES_INDEX, STANDING_ORDERS_COLUMNS, STANDING_ORDER_RUNS_COLUMNS, TRANSACTIONS_NWC_INDEX} from './schema'
 import {dbError} from './errors'
 import {log} from '../logService'
 
@@ -302,6 +302,15 @@ export const MIGRATIONS: Migration[] = [
     queries: [
       [createTable('standing_orders', STANDING_ORDERS_COLUMNS)],
       [createTable('standing_order_runs', STANDING_ORDER_RUNS_COLUMNS)],
+    ],
+  },
+  {
+    // The NWC connection that started a payment. Its spending limits are summed from
+    // these rows. Older payments stay NULL: which connection made them was not recorded.
+    version: 39,
+    queries: [
+      [`ALTER TABLE transactions ADD COLUMN nwcPubkey TEXT`],
+      [TRANSACTIONS_NWC_INDEX],
     ],
   },
 ]

@@ -63,6 +63,10 @@ const closeNwcListener = async function (): Promise<void> {
     if (_nwcListenerClosing) return
     _nwcListenerClosing = true
 
+    // The Stop action also ends other tasks' foreground services. Only a listener started here
+    // owns the subscription: without push messages the app keeps its own one open.
+    const isListenerRunning = !!_nwcListenerPoll
+
     if (_nwcListenerPoll) {
         clearInterval(_nwcListenerPoll)
         _nwcListenerPoll = undefined
@@ -74,12 +78,16 @@ const closeNwcListener = async function (): Promise<void> {
     EventEmitter.emit('ev_nwcListenerClosing', undefined)
 
     try {
+        // before the service stops: Android may freeze the app right after
+        if(isListenerRunning) {
+            log.trace('[closeNwcListener] Closing nwcSubscription')
+            rootStoreInstance.nwcStore.resetSubscription()
+        }
+
         if(Platform.OS === 'android') {
             log.trace('[closeNwcListener] Terminating Android foreground service')
             await stopForegroundService()
         } else {
-            log.trace('[closeNwcListener] Closing iOS nwcSubscription')
-            rootStoreInstance.nwcStore.resetSubscription()
             if(_nwcListenerNotificationId) {
                 await cancelNotification(_nwcListenerNotificationId)
             }
@@ -133,8 +141,8 @@ const DEFAULT_CHANNEL_ID = 'default'
 const DEFAULT_CHANNEL_NAME = 'Minibits notifications'
 
 const NWC_CHANNEL_ID = 'nwcDefault';
-const NWC_CHANNEL_NAME = 'Minibits NWC payment'
-export const NWC_LISTENER_NAME = 'Minibits NWC listener'
+const NWC_CHANNEL_NAME = 'Connected services'
+export const NWC_LISTENER_NAME = 'Connected services'
 
 export const TASK_QUEUE_CHANNEL_ID = 'internalDefault'
 export const TASK_QUEUE_CHANNEL_NAME = 'Minibits tasks'
@@ -210,14 +218,11 @@ const initNotifications = async () => {
             }
         })      
     
-        notifee.isChannelCreated(NWC_CHANNEL_ID).then(isCreated => {
-        if (!isCreated) {
-            notifee.createChannel({
+        // Always: for an existing channel this only updates its name
+        notifee.createChannel({
             id: NWC_CHANNEL_ID,
             name: NWC_CHANNEL_NAME,
             sound: 'default',
-            })
-        }
         })
 
         notifee.isChannelCreated(TASK_QUEUE_CHANNEL_ID).then(isCreated => {
@@ -499,7 +504,7 @@ const createNwcListenerNotification = async function () {
     try {
         listenerNotification = await notifee.displayNotification({
             title: NWC_LISTENER_NAME,
-            body: 'Listening for NWC commands...',
+            body: 'Checking for payment requests...',
             android: {
                 channelId: NWC_CHANNEL_ID,
                 asForegroundService: true,
@@ -577,8 +582,8 @@ const createNwcListenerNotification = async function () {
 }
 
 
-// Local notification creation
-const createLocalNotification = async function (title: string, body: string, largeIcon?: string) {
+// Local notification creation. A repeated id replaces the shown notification silently.
+const createLocalNotification = async function (title: string, body: string, largeIcon?: string, id?: string) {
     log.trace('Start', {title, body, largeIcon}, 'createLocalNotification')
     // Request permissions (required for iOS)
     if(Platform.OS === 'ios') {
@@ -597,10 +602,12 @@ const createLocalNotification = async function (title: string, body: string, lar
     // Display a notification
     if(largeIcon) {
         const notificationId = await notifee.displayNotification({
+            id,
             title,
             body,
             android: {
               channelId: DEFAULT_CHANNEL_ID,
+              onlyAlertOnce: !!id,
               color: colors.palette.success200,
               largeIcon,
               pressAction: {
@@ -615,10 +622,12 @@ const createLocalNotification = async function (title: string, body: string, lar
         return notificationId
     } else {
         const notificationId = await notifee.displayNotification({
+            id,
             title,
             body,
             android: {
               channelId: DEFAULT_CHANNEL_ID,
+              onlyAlertOnce: !!id,
               color: colors.palette.success200,
               pressAction: {
                 id: 'default',

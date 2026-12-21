@@ -3,8 +3,6 @@ import {translate, TxKeyPath} from '../../i18n'
 import {getDateLocale} from '../../utils/dateUtils'
 import {isWithinPaymentWindow} from '../../services/standingOrders/schedule'
 import {StandingOrderInterval, StandingOrderRunStatus, StandingOrderStatus, StandingOrderView} from '../../services/standingOrders/types'
-import type {ExchangeRate} from '../../models/WalletStore'
-import {convertToFromSats, CurrencyCode, Currencies} from '../../services/wallet/currency'
 
 export type StatusLabel = {tx: TxKeyPath, color: 'info' | 'textDim' | 'warn' | 'error'}
 
@@ -29,12 +27,6 @@ export const intervalTx: Record<StandingOrderInterval, TxKeyPath> = {
     day: 'standingOrders_intervalDay',
     week: 'standingOrders_intervalWeek',
     month: 'standingOrders_intervalMonth',
-}
-
-/** A sat amount in the user's fiat currency (in its precision units, e.g. cents), or undefined without a rate. */
-export const toFiat = (sats: number, rate?: ExchangeRate, code?: CurrencyCode | null) => {
-    if (!rate || !code || code === CurrencyCode.SAT || !Currencies[code]) return undefined
-    return {amount: Math.round(convertToFromSats(sats, CurrencyCode.SAT, rate)), currencyCode: code}
 }
 
 export type Problem = {
