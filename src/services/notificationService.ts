@@ -602,7 +602,7 @@ const createLocalNotification = async function (title: string, body: string, lar
     // Display a notification
     if(largeIcon) {
         const notificationId = await notifee.displayNotification({
-            id,
+            ...(id ? {id} : {}), // notifee rejects an explicit undefined id
             title,
             body,
             android: {
@@ -622,7 +622,7 @@ const createLocalNotification = async function (title: string, body: string, lar
         return notificationId
     } else {
         const notificationId = await notifee.displayNotification({
-            id,
+            ...(id ? {id} : {}), // notifee rejects an explicit undefined id
             title,
             body,
             android: {
