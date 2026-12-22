@@ -68,6 +68,7 @@ const WalletStack = createNativeStackNavigator({
     // Also here so an upcoming payment card on the wallet screen returns to the wallet
     StandingOrderDetail: StandingOrderDetailScreen,
     StandingOrderEdit: StandingOrderEditScreen,
+    StandingOrders: StandingOrdersScreen,
     //POS: POSScreen,
   }
 })

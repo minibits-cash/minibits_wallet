@@ -533,6 +533,12 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
         navigation.navigate('Swap', {unit: currentUnit})
     }
 
+    const gotoStandingOrders = function () {
+        setIsMintsModalVisible(false)
+        // @ts-ignore
+        navigation.navigate('StandingOrders')
+    }
+
     const gotoTopup = function (mintUrl?: string) {
         if(mintUrl) {
             setIsMintsModalVisible(false)
@@ -883,6 +889,7 @@ export const WalletScreen = observer(function WalletScreen({ route }: Props) {
                     onPay={gotoPay}                    
                     onMintInfo={gotoMintInfo}
                     onSwap={gotoSwap}
+                    onStandingOrders={gotoStandingOrders}
                     isSwapVisible={mintsStore.mintCount > 1 || (mintsStore.allMints[0]?.units.length ?? 0) > 1}
                 />
             }
@@ -1069,6 +1076,7 @@ const MintsByUnitList = observer(function (props: {
     onPay: Function    
     onMintInfo: Function    
     onSwap: Function
+    onStandingOrders: Function
     isSwapVisible: boolean
 }) {
     
@@ -1195,16 +1203,28 @@ const MintsByUnitList = observer(function (props: {
                 </View>
             ))}
             {props.isSwapVisible && (
-            <Button
-                tx="walletScreen_swapFunds"
-                LeftAccessory={() => (
-                    <Icon icon='faArrowRightArrowLeft' color={color} size={spacing.small} />
-                )}
-                preset='secondary'
-                textStyle={{fontSize: 14, color}}
-                onPress={() => props.onSwap()}
-                style={{alignSelf: 'center', marginTop: spacing.small}}
-            />
+            <View style={$buttonContainer}>
+                <Button
+                    tx="settingsScreen_standingOrdersTitle"
+                    LeftAccessory={() => (
+                        <Icon icon='faRepeat' color={color} size={spacing.small} />
+                    )}
+                    preset='secondary'
+                    textStyle={{fontSize: 14, color}}
+                    onPress={() => props.onStandingOrders()}
+                    style={{alignSelf: 'center', marginTop: spacing.small, marginRight: spacing.small}}
+                />
+                <Button
+                    tx="walletScreen_swapFunds"
+                    LeftAccessory={() => (
+                        <Icon icon='faArrowRightArrowLeft' color={color} size={spacing.small} />
+                    )}
+                    preset='secondary'
+                    textStyle={{fontSize: 14, color}}
+                    onPress={() => props.onSwap()}
+                    style={{alignSelf: 'center', marginTop: spacing.small}}
+                />                
+            </View>
             )}
         </>
     )
